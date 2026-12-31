@@ -1,7 +1,7 @@
 // Dados do Trilho. Cada aparelho grava só as próprias mudanças; juntar = valer a mudança mais nova de cada campo.
 (() => {
 "use strict";
-const CHAVE = /^(pessoa|quadro|lista|cartao|item|nota|checklist|anexo|campo|etiqueta|regra|acao)\/[\w-]{1,80}$/, CAMPO = /^[a-z][\w-]{0,90}$/;
+const CHAVE = /^(pessoa|quadro|lista|cartao|item|nota|checklist|anexo|campo|etiqueta|regra|equip|acao)\/[\w-]{1,80}$/, CAMPO = /^[a-z][\w-]{0,90}$/;
 const valorOk = v => v === null || typeof v === "string" && v.length <= 20000 || typeof v === "boolean" || Number.isFinite(v);
 const PASSO = 1000;
 

@@ -6,11 +6,19 @@ const iso = d => d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0
 const deIso = s => { const [a, m, d] = s.split("-").map(Number); return new Date(a, m - 1, d); };
 const somaDias = (s, n) => { const d = deIso(s); d.setDate(d.getDate() + n); return iso(d); };
 const vivos = (db, lista) => db.listar("cartao", c => c.lista === lista && !c.arquivado);
+// cartão espelhado: um registro que só guarda onde aparece; o conteúdo é o do original
+const alvo = (db, id) => { const c = db.ler("cartao", id); return c && c.espelho ? c.espelho : id; };
+function espelhar(db, id, lista) {
+  const o = alvo(db, id), l = db.ler("lista", lista), c = db.ler("cartao", o), n = novo(), d = vivos(db, lista);
+  if (!c || !l || c.lista === lista || d.some(k => k.espelho === o)) return null;
+  db.posicionar("cartao", n, d, d.length, { espelho: o, titulo: c.titulo, lista, quadro: l.quadro, criado: Date.now() }); return n;
+}
+const separador = c => /^-{3,}/.test(c.titulo || "");
 const campos = (o, fora) => Object.fromEntries(Object.entries(o).filter(([k, v]) => k !== "id" && !fora.includes(k) && v !== null));
 
 function copiarCartao(db, id, extra = {}, ordem) {
   const c = db.ler("cartao", id), n = novo(), mapa = {};
-  const f = { ...campos(c, ["arquivado", "apagado", "modelo"]), ...extra };
+  const f = { ...campos(c, ["arquivado", "apagado", "modelo", "pai", "etapa", "pedido", "junto", ...Object.keys(c).filter(k => k.startsWith("d_"))]), ...extra };
   if (ordem !== undefined) f.ordem = ordem;
   db.gravar("cartao", n, f);
   for (const k of db.listar("checklist", x => x.cartao === id)) db.gravar("checklist", mapa[k.id] = novo(), { ...campos(k, []), cartao: n });
@@ -27,11 +35,11 @@ function copiarLista(db, id, extra = {}, comCartoes = true) {
 function copiarQuadro(db, id, nome, comCartoes = true) {
   const n = novo(), de = {};
   db.gravar("quadro", n, { ...campos(db.ler("quadro", id), ["arquivado", "modelo"]), nome, ordem: Date.now() });
-  for (const t of ["etiqueta", "campo"]) for (const x of db.listar(t, x => x.quadro === id)) db.gravar(t, de[x.id] = novo(), { ...campos(x, []), quadro: n });
+  for (const t of ["etiqueta", "campo", "equip"]) for (const x of db.listar(t, x => x.quadro === id)) db.gravar(t, de[x.id] = novo(), { ...campos(x, []), quadro: n });
   for (const l of db.listar("lista", l => l.quadro === id && !l.arquivado)) de[l.id] = copiarLista(db, l.id, { quadro: n, ordem: l.ordem || 0 }, comCartoes);
   // etiquetas, campos e regras copiados apontam para os registros novos
   for (const c of db.listar("cartao", c => c.quadro === n)) for (const [k, v] of Object.entries(c)) { const p = k.slice(0, 2), a = k.slice(2); if ((p === "e_" || p === "c_") && de[a] && v !== null) db.gravar("cartao", c.id, { [k]: null, [p + de[a]]: v }); }
-  for (const r of db.listar("regra", r => r.quadro === id)) db.gravar("regra", novo(), { ...campos(r, []), quadro: n, alvo: de[r.alvo] || r.alvo || null, valor: de[r.valor] || r.valor || null });
+  for (const r of db.listar("regra", r => r.quadro === id)) db.gravar("regra", novo(), { ...campos(r, []), quadro: n, alvo: de[r.alvo] || r.alvo || null, valor: de[r.valor] || r.valor || null, lista: de[r.lista] || r.lista || null, mais: r.mais ? JSON.stringify(extras(r).map(([f, v]) => [f, de[v] || v])) : null });
   return n;
 }
 function moverTodos(db, de, para) {
@@ -40,7 +48,7 @@ function moverTodos(db, de, para) {
 }
 function ordenar(db, lista, por) {
   const f = { nome: c => (c.titulo || "").toLocaleLowerCase("pt-BR"), prazo: c => c.prazo || "9999", novo: c => -(c.criado || 0), antigo: c => c.criado || 0, votos: c => -Object.keys(c).filter(k => k.startsWith("v_") && c[k]).length }[por];
-  vivos(db, lista).map(c => [f(c), c]).sort(([a], [b]) => typeof a === "string" ? a.localeCompare(b, "pt-BR", { numeric: true }) : a - b).forEach(([, c], i) => db.gravar("cartao", c.id, { ordem: i * 1000 }));
+  vivos(db, lista).map(c => [f(db.ler("cartao", alvo(db, c.id)) || c), c]).sort(([a], [b]) => typeof a === "string" ? a.localeCompare(b, "pt-BR", { numeric: true }) : a - b).forEach(([, c], i) => db.gravar("cartao", c.id, { ordem: i * 1000 }));
 }
 
 /* repetição: a próxima data nunca cai no passado */
@@ -58,12 +66,49 @@ function proxima(data, repete, hoje = iso(new Date())) {
 function concluir(db, id, sim) {
   const c = db.ler("cartao", id);
   db.gravar("cartao", id, { feito: sim, feitoEm: sim ? Date.now() : null });
+  andar(db, id, sim);
   if (!sim || !c.repete || !c.prazo) return null;
   const p = proxima(c.prazo, c.repete), dif = c.inicio ? Math.round((deIso(c.prazo) - deIso(c.inicio)) / 864e5) : null;
   const n = copiarCartao(db, id, { feito: false, feitoEm: null, prazo: p, inicio: dif === null ? null : somaDias(p, -dif), criado: Date.now() });
   for (const i of db.listar("item", i => i.cartao === n && i.feito)) db.gravar("item", i.id, { feito: false });
   db.gravar("cartao", id, { repete: null });
   return n;
+}
+
+/* pedidos: um cartão do cliente e um cartão por etapa. Etapa pronta se junta à seguinte; "d_<código>" diz de quem ela depende. */
+const chave = t => String(t || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().trim();
+const etapasDe = e => { try { const l = JSON.parse((e || {}).etapas || "[]"); return Array.isArray(l) ? l.filter(x => x && typeof x.n === "string" && x.n.trim()).map((x, i) => ({ n: x.n, j: (Array.isArray(x.j) ? x.j : []).filter(k => Number.isInteger(k) && k >= 0 && k < i) })) : []; } catch { return []; } };
+function listaPorNome(db, q, nome) {
+  const ls = db.listar("lista", l => l.quadro === q && !l.arquivado), a = ls.find(l => chave(l.nome) === chave(nome)); if (a) return a.id;
+  const n = novo(); db.posicionar("lista", n, ls, ls.length, { quadro: q, nome }); return n;
+}
+function criarPedido(db, q, equip, cliente, prazo = null) {
+  const e = db.ler("equip", equip), et = etapasDe(e); if (!et.length || !cliente) return null;
+  const poe = (lista, o) => { const id = novo(), d = vivos(db, lista); db.posicionar("cartao", id, d, d.length, { lista, quadro: q, criado: Date.now(), ...o }); return id; };
+  const pai = poe(listaPorNome(db, q, "Pedidos"), { titulo: cliente + ", " + e.nome, pedido: true, prazo }), ids = [];
+  et.forEach((x, i) => ids.push(poe(listaPorNome(db, q, x.n), { titulo: x.n + ": " + cliente + ", " + e.nome, etapa: x.n, np: i, pai, ...Object.fromEntries(x.j.map(k => ["d_" + ids[k], true])) })));
+  return { pai, etapas: ids };
+}
+const etapasDoPedido = (db, pai) => db.listar("cartao", c => c.pai === pai && !c.arquivado).sort((a, b) => (a.np || 0) - (b.np || 0));
+const vale = c => c && !c.apagado && !c.arquivado;
+const espera = (db, c) => Object.keys(c).filter(k => k.startsWith("d_") && c[k] === true).map(k => db.ler("cartao", k.slice(2))).filter(d => vale(d) && !d.feito && !contem(db, c.id, d));   // o que já está junto no próprio cartão não segura ninguém
+function contem(db, em, d) { const v = new Set(); while (d && d.junto && !v.has(d.id)) { v.add(d.id); if (d.junto === em) return true; d = db.ler("cartao", d.junto); } return false; }
+// segue de cartão em cartão até onde ele está junto; uma volta em círculo não conta
+function dentroDe(db, id) { const visto = new Set(); let c = db.ler("cartao", id), alvo = null; while (c && c.junto && !visto.has(c.id)) { visto.add(c.id); const n = db.ler("cartao", c.junto); if (!n || n.apagado) break; if (visto.has(n.id)) return null; alvo = n.id; c = n; } return alvo; }
+function juntar(db, id, em) {
+  if (id === em || !vale(db.ler("cartao", em)) || !vale(db.ler("cartao", id))) return false;
+  for (let c = db.ler("cartao", em), v = new Set(); c && c.junto && !v.has(c.id); c = db.ler("cartao", c.junto)) { v.add(c.id); if (c.junto === id) return false; }
+  db.gravar("cartao", id, { junto: em }); return true;
+}
+function andar(db, id, sim) {
+  const c = db.ler("cartao", id), pais = new Set([c.pai]);
+  if (sim) {
+    // concluir um cartão conclui também os que estão juntos nele
+    const v = new Set([id]), fila = [id];
+    for (const em of fila) for (const k of db.listar("cartao", k => k.junto === em && !k.arquivado)) if (!v.has(k.id)) { v.add(k.id); fila.push(k.id); pais.add(k.pai); if (!k.feito) db.gravar("cartao", k.id, { feito: true, feitoEm: Date.now() }); }
+    const n = c.pai && db.listar("cartao", k => k.pai === c.pai && k["d_" + id] === true && !k.arquivado && !k.feito)[0]; if (n && !c.junto) juntar(db, id, n.id);
+  } else if (c.pai && c.junto) db.gravar("cartao", id, { junto: null });
+  for (const pai of pais) { const p = pai && db.ler("cartao", pai); if (!vale(p)) continue; const todas = etapasDoPedido(db, pai).every(k => k.feito); if (!!p.feito !== todas) db.gravar("cartao", pai, { feito: todas, feitoEm: todas ? Date.now() : null }); }
 }
 
 /* automações: rodam no aparelho de quem fez a ação. Uma regra não roda duas vezes na mesma ação, então não entram em círculo. */
@@ -75,28 +120,86 @@ function automatizar(db, evento, id, alvo = null, usadas = new Set(), feitas = [
   }
   return feitas;
 }
+const extras = r => { try { const l = JSON.parse(r.mais || "[]"); return Array.isArray(l) ? l.filter(x => Array.isArray(x) && x.length === 2) : []; } catch { return []; } };
 function aplicar(db, r, id, usadas = new Set([r.id]), feitas = []) {
-  const v = r.valor, g = o => db.gravar("cartao", id, o), segue = (e, a) => automatizar(db, e, id, a, usadas, feitas);
-  if (r.faz === "mover") { const l = db.ler("lista", v); if (!l || l.arquivado || db.ler("cartao", id).lista === v) return false; const d = vivos(db, v); db.posicionar("cartao", id, d, d.length, { lista: v, quadro: l.quadro }); segue("entra", v); }
-  else if (r.faz === "concluir") { if (db.ler("cartao", id).feito) return false; concluir(db, id, true); segue("concluido"); }
-  else if (r.faz === "etiqueta") { if (db.ler("cartao", id)["e_" + v]) return false; g({ ["e_" + v]: true }); segue("etiqueta", v); }
-  else if (r.faz === "pessoa") g({ ["r_" + v]: true });
-  else if (r.faz === "prazo") g({ prazo: somaDias(iso(new Date()), Number(v) || 0) });
-  else if (r.faz === "checklist") { const k = novo(); db.gravar("checklist", k, { cartao: id, nome: "Checklist", ordem: Date.now() }); String(v).split("\n").map(x => x.trim()).filter(Boolean).forEach((t, i) => db.gravar("item", novo(), { cartao: id, checklist: k, texto: t, ordem: i * 1000 })); }
-  else if (r.faz === "arquivar") g({ arquivado: true });
+  let fez = false;
+  for (const [faz, valor] of [[r.faz, r.valor], ...extras(r)]) fez = passo(db, faz, valor, ["mover", "arquivar"].includes(faz) ? id : alvo(db, id), usadas, feitas) || fez;
+  return fez;
+}
+function passo(db, faz, v, id, usadas, feitas) {
+  if (!db.ler("cartao", id)) return false;
+  const g = o => db.gravar("cartao", id, o), segue = (e, a) => automatizar(db, e, id, a, usadas, feitas);
+  if (faz === "mover") { const l = db.ler("lista", v); if (!l || l.arquivado || db.ler("cartao", id).lista === v) return false; const d = vivos(db, v); db.posicionar("cartao", id, d, d.length, { lista: v, quadro: l.quadro }); segue("entra", v); }
+  else if (faz === "concluir") { if (db.ler("cartao", id).feito) return false; concluir(db, id, true); segue("concluido"); }
+  else if (faz === "etiqueta") { if (db.ler("cartao", id)["e_" + v]) return false; g({ ["e_" + v]: true }); segue("etiqueta", v); }
+  else if (faz === "pessoa") g({ ["r_" + v]: true });
+  else if (faz === "prazo") g({ prazo: somaDias(iso(new Date()), Number(v) || 0) });
+  else if (faz === "checklist") { const k = novo(); db.gravar("checklist", k, { cartao: id, nome: "Checklist", ordem: Date.now() }); String(v).split("\n").map(x => x.trim()).filter(Boolean).forEach((t, i) => db.gravar("item", novo(), { cartao: id, checklist: k, texto: t, ordem: i * 1000 })); }
+  else if (faz === "arquivar") g({ arquivado: true });
+  else if (faz === "tiraretiqueta") { if (!db.ler("cartao", id)["e_" + v]) return false; g({ ["e_" + v]: false }); }
+  else if (faz === "tirarpessoa") { if (!db.ler("cartao", id)["r_" + v]) return false; g({ ["r_" + v]: false }); }
+  else if (faz === "comentar") db.gravar("nota", novo(), { cartao: id, texto: String(v), autor: "automacao", ordem: -Date.now() });
   else return false;
   return true;
 }
 
+/* agenda: "dia", "uteis", s0 a s6 (domingo a sábado) ou m1 a m31. Devolve a última data que já chegou. */
+function ultima(quando, hoje) {
+  const d = deIso(hoje);
+  if (quando === "dia") return hoje;
+  if (quando === "uteis") { while (d.getDay() % 6 === 0) d.setDate(d.getDate() - 1); return iso(d); }
+  const n = Number(String(quando).slice(1));
+  if (/^s[0-6]$/.test(quando)) { d.setDate(d.getDate() - (d.getDay() - n + 7) % 7); return iso(d); }
+  if (/^m([1-9]|[12]\d|3[01])$/.test(quando)) for (let i = 0; i < 2; i++) { const m = new Date(d.getFullYear(), d.getMonth() - i, 1); m.setDate(Math.min(n, new Date(m.getFullYear(), m.getMonth() + 1, 0).getDate())); if (iso(m) <= hoje) return iso(m); }
+  return null;
+}
+// O código do cartão criado sai da automação e da data: dois aparelhos abertos juntos criam o mesmo cartão, não dois
+function agenda(db, hoje) {
+  let n = 0;
+  for (const r of db.listar("regra", r => r.quando === "agenda" && r.ativa !== false)) {
+    const q = db.ler("quadro", r.quadro), d = ultima(r.alvo, hoje); if (!d || d <= (r.ult || "") || !q || q.arquivado || q.apagado) continue;
+    db.gravar("regra", r.id, { ult: d });
+    const l = r.lista && db.ler("lista", r.lista); if (r.lista && (!l || l.arquivado || l.apagado)) continue;
+    if (r.faz === "criar") { const id = "ag-" + r.id + "-" + d; if (db.ler("cartao", id)) continue; const k = vivos(db, r.lista); db.posicionar("cartao", id, k, k.length, { titulo: r.valor, lista: r.lista, quadro: r.quadro, criado: Date.now() }); n++; }
+    else if (r.faz === "arqfeitos") for (const c of db.listar("cartao", c => c.quadro === r.quadro && !c.arquivado && (!r.lista || c.lista === r.lista))) if ((db.ler("cartao", alvo(db, c.id)) || {}).feito) { db.gravar("cartao", c.id, { arquivado: true }); n++; }
+  }
+  return n;
+}
+
+/* prazo com hora, lembrete e cartão parado */
+const instante = (d, hm) => { const [h, m] = hm.split(":").map(Number), x = deIso(d); x.setHours(h, m, 0, 0); return x.getTime(); };
+const atrasado = (c, agora = Date.now()) => !c.feito && !!c.prazo && (c.hora ? instante(c.prazo, c.hora) < agora : c.prazo < iso(new Date(agora)));
+const temAviso = c => typeof c.avisa === "number";
+// sem hora marcada, o lembrete conta a partir das 8h do dia do prazo; depois de um dia vencido, não avisa mais
+const lembrar = (c, agora = Date.now()) => { if (c.feito || c.arquivado || !c.prazo || !temAviso(c)) return false; const t = instante(c.prazo, c.hora || "08:00"); return agora >= t - c.avisa * 60000 && agora < t + 864e5; };
+const diasNaLista = (c, agora = Date.now()) => { const d = c.desde || c.criado; return d ? Math.max(0, Math.floor((agora - d) / 864e5)) : 0; };
+
+// Volta um conjunto de mudanças de uma vez (as gravações de uma ação, na ordem em que foram feitas)
+function desfazer(db, reg) {
+  for (const { tipo, id, antes, cs } of [...reg].reverse()) if (tipo !== "acao") db.gravar(tipo, id, antes ? Object.fromEntries(Object.keys(cs).map(k => [k, antes[k] ?? null])) : { apagado: true });
+}
+
+/* texto com **negrito**, *inclinado*, ~~riscado~~, "- " lista e "# " título. Devolve blocos; a tela monta os elementos. */
+function partes(t) {
+  const l = []; let i = 0;
+  for (const m of String(t).matchAll(/(https?:\/\/[^\s<>"]+)|\*\*([^*\n]+)\*\*|~~([^~\n]+)~~|(?<![\w*])\*([^*\s][^*\n]*)\*(?![\w*])/g)) {
+    if (m.index > i) l.push({ t: t.slice(i, m.index) });
+    l.push(m[1] ? { t: m[1], url: m[1] } : m[2] ? { t: m[2], b: 1 } : m[3] ? { t: m[3], s: 1 } : { t: m[4], i: 1 }); i = m.index + m[0].length;
+  }
+  if (i < t.length) l.push({ t: t.slice(i) });
+  return l;
+}
+const blocos = t => String(t || "").split("\n").map(l => { const m = /^(#{1,3} |[-*] |\d{1,3}[.)] )(.*)$/.exec(l); return m ? { tipo: m[1][0] === "#" ? "h" : /\d/.test(m[1]) ? "n" : "li", marca: m[1].trim(), partes: partes(m[2]) } : { tipo: "p", partes: partes(l) }; });
+
 /* histórico: recebe tudo que foi gravado numa ação e devolve, em texto, o que mudou, com o valor de antes para poder desfazer */
-const TIPOS = { quadro: "o quadro", lista: "a lista", cartao: "o cartão", item: "o item", nota: "o comentário", checklist: "a checklist", anexo: "o anexo", campo: "o campo", etiqueta: "a etiqueta", regra: "a automação" };
-const NOMES = { titulo: "o título", nome: "o nome", prazo: "o prazo", inicio: "o começo", capa: "a capa", repete: "a repetição", limite: "o limite de cartões", local: "o local", pessoa: "o responsável", cor: "a cor" };
-const MUDO = /^(ordem|feitoEm|criado|quadro|cartao|checklist|autor|editado|opcoes|tipo|visto|url|[sfxz]_.*)$/;
+const TIPOS = { quadro: "o quadro", lista: "a lista", cartao: "o cartão", item: "o item", nota: "o comentário", checklist: "a checklist", anexo: "o anexo", campo: "o campo", etiqueta: "a etiqueta", regra: "a automação", equip: "o equipamento" };
+const NOMES = { titulo: "o título", nome: "o nome", prazo: "o prazo", inicio: "o começo", capa: "a capa", repete: "a repetição", limite: "o limite de cartões", local: "o local", etapa: "o nome da etapa", hora: "a hora", parado: "o aviso de cartão parado", pessoa: "o responsável", cor: "a cor" };
+const MUDO = /^(ordem|etapas|desde|ult|mais|espelho|feitoEm|criado|quadro|cartao|checklist|autor|editado|opcoes|tipo|visto|url|[dsfxz]_.*)$/;
 const curto = v => { const t = String(v); return t.length > 80 ? t.slice(0, 80) + "..." : t; };
 function historico(db, reg) {
   const m = new Map();
   for (const r of reg) { const k = r.tipo + "/" + r.id, a = m.get(k); if (a) Object.assign(a.cs, r.cs); else m.set(k, { ...r, cs: { ...r.cs } }); }
-  const novo = (t, id) => id && m.has(t + "/" + id) && !m.get(t + "/" + id).antes, l = [], nome = (t, id) => { const o = db.ler(t, id) || {}; return o.nome || o.titulo || "?"; };
+  const novo = (t, id) => id && m.has(t + "/" + id) && !m.get(t + "/" + id).antes, l = [], nome = (t, id) => { if (t === "lista" && String(id).startsWith("cx-")) return "Caixa de entrada"; const o = db.ler(t, id) || {}; return o.nome || o.titulo || "?"; };
   const valor = (k, v) => v === null || v === undefined || v === "" ? "vazio" : v === true ? "sim" : v === false ? "não" : k === "pessoa" ? nome("pessoa", v) : /^\d{4}-\d\d-\d\d$/.test(v) ? v.split("-").reverse().join("/") : k === "repete" ? { dia: "todo dia", semana: "toda semana", mes: "todo mês" }[v] || v : '"' + curto(v) + '"';
   for (const { tipo, id, antes, cs, auto } of m.values()) {
     if (!TIPOS[tipo]) continue;
@@ -104,10 +207,13 @@ function historico(db, reg) {
     if (tipo !== "quadro" && novo("quadro", q) || tipo === "cartao" && novo("lista", o.lista) || tipo !== "cartao" && novo("cartao", cartao) || tipo === "item" && !antes && novo("checklist", o.checklist)) continue;
     const k = m.get("checklist/" + o.checklist); if (tipo === "item" && k && "apagado" in k.cs) continue;
     const eu = TIPOS[tipo] + ' "' + curto(o.titulo || o.nome || o.texto || "") + '"', poe = (texto, campo, de) => { const cabe = !(typeof de === "string" && de.length > 4000); l.push({ quadro: q, cartao, texto: (texto + (auto ? " (automação)" : "")).slice(0, 400), ordem: -(Date.now() + l.length / 1000), tp: campo && cabe ? tipo : null, al: campo && cabe ? id : null, cp: campo && cabe ? campo : null, de: campo && cabe ? de ?? null : null }); };
-    if (!antes) { poe(tipo === "nota" ? "comentou: " + String(o.texto).slice(0, 300) : tipo === "anexo" ? "anexou " + curto(o.nome) : tipo === "item" ? "adicionou " + eu : "criou " + eu + (tipo === "cartao" ? " em " + nome("lista", o.lista) : "")); continue; }
+    if (!antes) { poe(tipo === "nota" ? "comentou: " + String(o.texto).slice(0, 300) : tipo === "anexo" ? "anexou " + curto(o.nome) : tipo === "item" ? "adicionou " + eu : (o.espelho ? "espelhou " : "criou ") + eu + (tipo === "cartao" ? " em " + nome("lista", o.lista) : "")); continue; }
     for (const [c, v] of Object.entries(cs)) {
       const de = antes[c]; if (MUDO.test(c) || (de || "") === (v || "")) continue;
       const p = c.slice(0, 2), a = c.slice(2), daqui = tipo === "cartao" ? "" : " d" + eu;
+      if (c === "foto") { poe(v ? "pôs uma foto na frente do cartão" : "tirou a foto da frente do cartão"); continue; }
+      if (c === "junto") { poe(v ? 'juntou em "' + curto(nome("cartao", v)) + '"' : "separou do outro cartão", c, de); continue; }
+      if (c === "avisa" || c === "fig" || c === "fundo" || c === "cor" && tipo === "lista") { poe("mudou " + { avisa: "o lembrete", fig: "as figurinhas", fundo: "o fundo do quadro", cor: "a cor da lista" }[c] + (tipo === "lista" ? ' "' + curto(o.nome) + '"' : ""), c === "fundo" ? undefined : c, de); continue; }
       poe(c === "apagado" ? (v ? "tirou " : "trouxe de volta ") + eu : c === "arquivado" ? (v ? "arquivou " : "restaurou ") + eu : c === "feito" ? tipo === "item" ? (v ? "marcou " : "desmarcou ") + eu : v ? "concluiu" : "reabriu"
         : c === "lista" ? "moveu de " + nome("lista", de) + " para " + nome("lista", v) : c === "modelo" ? v ? "marcou como modelo" : "deixou de usar como modelo" : c === "fechada" ? (v ? "recolheu " : "abriu ") + eu : c === "ativa" ? (v ? "ligou " : "desligou ") + eu
         : p === "e_" ? (v ? "pôs" : "tirou") + " a etiqueta " + (db.ler("etiqueta", a) ? nome("etiqueta", a) : (db.ler("quadro", q) || {})["tag_" + a] || FIXAS[a] || a) : p === "r_" ? v ? "pôs " + nome("pessoa", a) + " como responsável" : "tirou " + nome("pessoa", a) + " dos responsáveis" : p === "v_" ? v ? "votou" : "tirou o voto"
@@ -124,9 +230,9 @@ function voltar(db, a) {
   db.gravar(a.tp, a.al, { [a.cp]: a.de ?? null, ...ex }); return true;
 }
 
-function indicadores(db, q, hoje = iso(new Date())) {
-  const cs = db.listar("cartao", c => c.quadro === q && !c.arquivado), ls = db.listar("lista", l => l.quadro === q && !l.arquivado), ids = new Set(ls.map(l => l.id)), v = cs.filter(c => ids.has(c.lista)), ab = v.filter(c => !c.feito);
-  return { total: v.length, feitos: v.length - ab.length, atrasados: ab.filter(c => c.prazo && c.prazo < hoje).length, semana: ab.filter(c => c.prazo && c.prazo >= hoje && c.prazo <= somaDias(hoje, 7)).length, semPrazo: ab.filter(c => !c.prazo).length,
+function indicadores(db, q, hoje = iso(new Date()), hm = "00:00") {
+  const cs = db.listar("cartao", c => c.quadro === q && !c.arquivado && !c.espelho && !separador(c)), atrasa = c => c.prazo && (c.prazo < hoje || c.prazo === hoje && c.hora && c.hora < hm), ls = db.listar("lista", l => l.quadro === q && !l.arquivado), ids = new Set(ls.map(l => l.id)), v = cs.filter(c => ids.has(c.lista)), ab = v.filter(c => !c.feito);
+  return { total: v.length, feitos: v.length - ab.length, atrasados: ab.filter(atrasa).length, semana: ab.filter(c => c.prazo && !atrasa(c) && c.prazo >= hoje && c.prazo <= somaDias(hoje, 7)).length, semPrazo: ab.filter(c => !c.prazo).length,
     listas: ls.map(l => [l.nome, v.filter(c => c.lista === l.id).length]), pessoas: db.listar("pessoa").map(p => [p.nome, ab.filter(c => c["r_" + p.id]).length]) };
 }
 // Texto que começa com = + - @ viraria fórmula no Excel: leva um apóstrofo na frente
@@ -144,7 +250,7 @@ function importar(db, j, eu) {
   let n = 0;
   [...j.cards].sort((a, b) => a.pos - b.pos).forEach((c, i) => {
     if (!L[c.idList]) return; n++;
-    const o = { quadro: q, lista: L[c.idList], titulo: t(c.name, 500) || "Sem título", texto: t(c.desc), ordem: i * 1000, arquivado: !!c.closed, feito: !!c.dueComplete, prazo: data(c.due), inicio: data(c.start), criado: Date.now() };
+    const o = { quadro: q, lista: L[c.idList], titulo: t(c.name, 500) || "Sem título", texto: t(c.desc), ordem: i * 1000, arquivado: !!c.closed, feito: !!c.dueComplete, prazo: data(c.due), hora: data(c.due) ? new Date(c.due).toTimeString().slice(0, 5) : null, inicio: data(c.start), criado: Date.now() };
     for (const e of c.idLabels || []) if (E[e]) o["e_" + E[e]] = true;
     db.gravar("cartao", C[c.id] = novo(), o);
     for (const a of c.attachments || []) if (/^https?:\/\//i.test(a.url)) db.gravar("anexo", novo(), { cartao: C[c.id], nome: t(a.name || a.url, 200), url: t(a.url, 2000), ordem: 0 });
@@ -154,5 +260,5 @@ function importar(db, j, eu) {
   for (const a of j.actions || []) if (a.type === "commentCard" && a.data && a.data.card && C[a.data.card.id]) { notas++; db.gravar("nota", novo(), { cartao: C[a.data.card.id], texto: t(((a.memberCreator && a.memberCreator.fullName) || "Alguém") + ": " + a.data.text), autor: eu, ordem: -new Date(a.date).getTime() }); }
   return { quadro: q, listas: Object.keys(L).length, cartoes: n, notas };
 }
-globalThis.Funcoes = { iso, deIso, somaDias, copiarCartao, copiarLista, copiarQuadro, moverTodos, ordenar, proxima, concluir, automatizar, aplicar, indicadores, csv, importar, historico, voltar };
+globalThis.Funcoes = { iso, deIso, somaDias, copiarCartao, copiarLista, copiarQuadro, moverTodos, ordenar, proxima, concluir, automatizar, aplicar, indicadores, csv, importar, historico, voltar, alvo, espelhar, separador, extras, ultima, agenda, instante, atrasado, temAviso, lembrar, diasNaLista, desfazer, blocos, etapasDe, criarPedido, etapasDoPedido, espera, dentroDe, juntar };
 })();
