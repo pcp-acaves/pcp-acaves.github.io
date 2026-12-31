@@ -1,0 +1,1 @@
+[{"relation": ["delegate_permission/common.handle_all_urls"], "target": {"namespace": "android_app", "package_name": "br.com.acaves.pcp", "sha256_cert_fingerprints": ["34:9F:51:2C:F5:B1:1A:75:C9:CA:EE:1A:A6:5C:60:56:B9:AC:E9:96:7B:62:24:97:08:20:C5:C2:FB:CA:11:EC"]}}]
