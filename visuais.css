@@ -1,0 +1,70 @@
+/* Os 10 visuais. O desenho básico (estilo.css) é o Trilho; aqui cada um muda cor, letra e estrutura. */
+html:not([data-visual=trilho]) .via::before,html:not([data-visual=trilho]) .estacao{display:none}
+.via header h2,.via button.novo,.recolhida button.liso{color:var(--sobre)}.via header .n,.via header button{color:var(--sobref)}
+
+/* Chapa: aço escovado, canto cortado no laser, linha de dobra tracejada sob o nome da lista */
+[data-visual=chapa]{--mata:#0f5796;--mata2:#0f5796;--fundo:#c3ccd2;--papel:#fff;--tinta:#1b252c;--fraco:#4d5c66;--fio:#a9b5bd;--brasa:#0f5796;--foco:#0f5796;--topo:#2d3a43}
+[data-visual=chapa] body{background:repeating-linear-gradient(0deg,#c3ccd2 0 2px,#bfc8cf 2px 3px)}
+[data-visual=chapa] .linha{gap:14px}[data-visual=chapa] .via{padding:0 12px 10px;background:linear-gradient(100deg,#e6ebee,#d8dfe3 45%,#e9eef0);clip-path:polygon(0 0,calc(100% - 22px) 0,100% 22px,100% 100%,0 100%)}
+[data-visual=chapa] .via header{border-bottom:2px dashed #6f808b;margin-bottom:10px;padding:10px 14px 8px 0}
+[data-visual=chapa] .cartao{border:0;border-radius:0;border-left:5px solid var(--ct,#8e9ca5);clip-path:polygon(0 0,calc(100% - 12px) 0,100% 12px,100% 100%,0 100%)}[data-visual=chapa] .cartao:hover{background:#f1f7fc}
+[data-visual=chapa] .cartao:focus-visible{outline-offset:-4px}[data-visual=chapa] button,[data-visual=chapa] input,[data-visual=chapa] textarea,[data-visual=chapa] select{border-radius:0}[data-visual=chapa] .capa{border-radius:0}
+
+/* Prancha: folha de desenho técnico, nome da lista dentro do carimbo */
+[data-visual=prancha]{--mata:#1c3c8c;--mata2:#1c3c8c;--fundo:#f4f8ff;--papel:#fff;--tinta:#16295c;--fraco:#4a5c8c;--fio:#9db2de;--brasa:#c8321f;--foco:#c8321f;--topo:#fff;--topotx:#1c3c8c;--titulo:"Bahnschrift Light",Bahnschrift,"Roboto Light",sans-serif}
+[data-visual=prancha] body{background:linear-gradient(#dfe9fb 1px,transparent 1px) 0 0/100% 12px,linear-gradient(90deg,#dfe9fb 1px,transparent 1px) 0 0/12px 100%,#f8fbff}
+[data-visual=prancha] #topo{border-bottom:3px solid #1c3c8c}[data-visual=prancha] #topo input{border-color:#1c3c8c;background:#fff}
+[data-visual=prancha] .linha{gap:0}[data-visual=prancha] .via{padding:0;border:1px solid #1c3c8c;border-right-width:0;background:#ffffffd9}[data-visual=prancha] .via:last-child{border-right-width:1px}
+[data-visual=prancha] .via header{padding:0;border-bottom:1px solid #1c3c8c;align-items:stretch}[data-visual=prancha] .via header h2{display:flex;font-weight:400}[data-visual=prancha] .via header h2{padding:9px 0 9px 12px}[data-visual=prancha] .via header .n{margin:-9px 0 -9px auto;padding:9px 14px;border-left:1px solid #1c3c8c;border-right:1px solid #1c3c8c;display:grid;place-items:center}
+[data-visual=prancha] .pilha{padding:12px}[data-visual=prancha] .via>.novo,[data-visual=prancha] .via>form{margin:0 12px 12px}
+[data-visual=prancha] .cartao{border:1px solid #1c3c8c;border-radius:0}[data-visual=prancha] .cartao:hover{box-shadow:inset 0 0 0 1px #1c3c8c}[data-visual=prancha] .tag{background:none;color:var(--c);box-shadow:inset 0 0 0 1px var(--c);border-radius:0}[data-visual=prancha] .ini{background:#fff;color:#1c3c8c;box-shadow:inset 0 0 0 1px #1c3c8c}
+[data-visual=prancha] button,[data-visual=prancha] input,[data-visual=prancha] textarea,[data-visual=prancha] select{border-radius:0}
+
+/* Expedição: etiqueta de papelão com furo, letra de estêncil */
+[data-visual=expedicao]{--mata:#a3341d;--mata2:#8a4a22;--fundo:#4a5a5e;--papel:#fff;--tinta:#2b1d10;--fraco:#5f4a33;--fio:#c9a87a;--brasa:#e9a13b;--foco:#ffd27a;--topo:#2f3c40;--sobre:#fff;--sobref:#d3dcde;--titulo:Stencil,"Franklin Gothic Medium","Roboto Condensed",sans-serif}
+[data-visual=expedicao] .linha{gap:6px}[data-visual=expedicao] .via header{border-bottom:3px solid #d8b687;margin-bottom:12px}[data-visual=expedicao] .via header h2{font-weight:400}
+[data-visual=expedicao] .cartao{border:0;border-radius:0 3px 3px 0;padding:12px 12px 12px 42px;background:radial-gradient(circle at 20px 50%,#4a5a5e 0 6px,#a3341d 6.5px 10px,transparent 10.5px),#d8b687;clip-path:polygon(16px 0,100% 0,100% 100%,16px 100%,0 calc(100% - 16px),0 16px);min-height:58px}
+[data-visual=expedicao] .cartao:hover{background-color:#e3c69c}[data-visual=expedicao] .cartao .capa{margin-left:-42px}[data-visual=expedicao] .cartao:focus-visible{outline-color:#2b1d10;outline-offset:-4px}[data-visual=expedicao] .cartao .atrasado{color:#8a1f0c}
+[data-visual=expedicao] .via button.liso:hover{background:#ffffff1c;color:#fff}
+
+/* Porta-fichas: fichas em T encaixadas no quadro de metal; a aba leva a cor da primeira etiqueta */
+[data-visual=fichas]{--mata:#39424b;--mata2:#39424b;--fundo:#87919a;--papel:#fffef4;--tinta:#20262b;--fraco:#545e66;--fio:#b9bfb0;--brasa:#f4b400;--foco:#f4b400;--topo:#39424b;--sobre:#11161a;--sobref:#20282e;--titulo:"Arial Narrow","Roboto Condensed",Arial,sans-serif}
+[data-visual=fichas] .linha{gap:12px}[data-visual=fichas] .via{padding:0 8px 10px;background:#a5aeb5;border:2px solid #5d6871;border-radius:6px}
+[data-visual=fichas] .via header{background:#fff;margin:8px 0;padding:2px 4px 2px 10px;border:1px solid #5d6871}[data-visual=fichas] .via header h2{font-size:18px}
+[data-visual=fichas] .pilha{gap:5px;padding:4px 0;background:repeating-linear-gradient(0deg,#7a858e 0 2px,#98a2a9 2px 26px)}
+[data-visual=fichas] .cartao{border:0;border-radius:0;background:linear-gradient(var(--ct,#c9c08a) 0 13px,#f7f2cf 13px);padding:20px 24px 10px;clip-path:polygon(0 0,100% 0,100% 22px,calc(100% - 13px) 22px,calc(100% - 13px) 100%,13px 100%,13px 22px,0 22px)}
+[data-visual=fichas] .cartao .capa{display:none}[data-visual=fichas] .cartao:focus-visible{outline-color:#20262b;outline-offset:-3px}
+
+/* Faixas: listas deitadas, uma embaixo da outra */
+[data-visual=faixas]{--mata:#22314a;--mata2:#a3195b;--fundo:#fff;--papel:#fff;--tinta:#1d2633;--fraco:#56627a;--fio:#cbd2de;--brasa:#a3195b;--foco:#a3195b;--topo:#22314a;--titulo:Candara,"Trebuchet MS",Roboto,sans-serif}
+[data-visual=faixas] .linha{flex-direction:column;overflow:auto;padding:4px 0 16px}
+[data-visual=faixas] .via{flex:0 0 auto;display:grid;grid-template-columns:210px minmax(0,1fr);grid-template-rows:auto 1fr;padding:12px 20px;border-top:1px solid var(--fio);align-items:start}[data-visual=faixas] .via:nth-child(even){background:#f3f5f9}
+[data-visual=faixas] .via header{padding:0 14px 0 0}[data-visual=faixas] .via header h2{color:#a3195b;font-size:22px}
+[data-visual=faixas] .pilha{grid-column:2;grid-row:1/3;flex-direction:row;flex-wrap:wrap;overflow:visible;align-items:stretch;padding:0}[data-visual=faixas] .cartao,[data-visual=faixas] .vaga{width:228px}[data-visual=faixas] .via>.novo{justify-self:start;padding-left:0}[data-visual=faixas] .via>form{padding-right:14px;margin:0}
+[data-visual=faixas] .cartao{border-radius:2px;border-top:4px solid var(--ct,#cbd2de)}[data-visual=faixas] .recolhida button{writing-mode:horizontal-tb;min-height:0;grid-column:1/3}[data-visual=faixas] .via:last-child .estacao+form{grid-column:1}
+
+/* Turno da noite: escuro azulado, luz âmbar só no que pede ação */
+[data-visual=noite]{--mata:#e0ad4b;--mata2:#8fb3d9;--fundo:#1b2a41;--papel:#2a3c58;--tinta:#edf2f8;--fraco:#b3c1d4;--fio:#4a5f80;--brasa:#a8551f;--foco:#e0ad4b;--topo:#121d30;--cheiotx:#1a1a1a;--alerta:#ffb09c;--titulo:"Segoe UI Semilight","Segoe UI",Roboto,sans-serif;color-scheme:dark}
+[data-visual=noite] .linha{gap:16px}[data-visual=noite] .via{padding:4px 12px 12px;background:#22334d;border-radius:12px}[data-visual=noite] h1{font-weight:400}[data-visual=noite] .via header h2{font-weight:400;font-size:21px}
+[data-visual=noite] .cartao{border-radius:8px;border-color:transparent}[data-visual=noite] .cartao:hover{border-color:#8fb3d9}[data-visual=noite] .capa{border-radius:7px 7px 0 0}[data-visual=noite] button.liso:hover{background:#ffffff14}[data-visual=noite] .escolhas button[cor],[data-visual=noite] .escolhas button[style][aria-pressed=true]{color:#fff}
+
+/* Aviário: cada lista é um galpão, com telhado de zinco e chão de grama */
+[data-visual=aviario]{--mata:#8e2f23;--mata2:#8e2f23;--fundo:#cfe3ea;--papel:#fff;--tinta:#1f2b2e;--fraco:#4c5f64;--fio:#b5c6cb;--brasa:#8e2f23;--foco:#1d5a88;--topo:#8e2f23;--titulo:"Franklin Gothic Medium","Arial Narrow","Roboto Condensed",sans-serif}
+[data-visual=aviario] .linha{gap:22px;padding-bottom:0;border-bottom:22px solid #6f8f3d;align-items:flex-end}[data-visual=aviario] .via{padding:46px 12px 12px;max-height:100%;background:linear-gradient(#fdfdfb,#fdfdfb) 0 40px/100% 100% no-repeat}
+[data-visual=aviario] .linha .via::before{display:block;content:"";top:0;left:-9px;right:-9px;width:auto;height:42px;background:repeating-linear-gradient(90deg,#8e2f23 0 7px,#a5402f 7px 11px);clip-path:polygon(50% 0,100% 82%,100% 100%,0 100%,0 82%)}
+[data-visual=aviario] .cartao{border-radius:3px;background:#f3f7f8}[data-visual=aviario] h2{font-weight:400}[data-visual=aviario] .via header h2{font-size:21px}[data-visual=aviario] .recolhida{padding-left:6px;padding-right:6px}
+
+/* Caderno: folha pautada com margem; o cartão é uma linha escrita */
+[data-visual=caderno]{--mata:#2b4a80;--mata2:#2b4a80;--fundo:#4a5f7e;--papel:#fff;--tinta:#1c2a45;--fraco:#55637d;--fio:#b9cbe6;--brasa:#d0455a;--foco:#ffd45c;--topo:#34496a;--sobre:#fff;--sobref:#e3eaf4;--titulo:"Segoe Print","Bradley Hand",Caveat,cursive}
+[data-visual=caderno] .linha{gap:14px}[data-visual=caderno] .via{padding:0 0 8px;background:linear-gradient(90deg,transparent 33px,#e58a98 33px 35px,transparent 35px),#fff;border-radius:0 10px 10px 0;--sobre:#1c2a45;--sobref:#55637d}
+[data-visual=caderno] .via header{padding:12px 8px 6px 46px;border-bottom:1px solid var(--fio)}[data-visual=caderno] .via header h2{font-size:18px}[data-visual=caderno] .pilha{gap:0;padding:0}
+[data-visual=caderno] .cartao{background:none;border:0;border-bottom:1px solid var(--fio);border-radius:0;padding:9px 12px 9px 46px;position:relative}[data-visual=caderno] .cartao::before{content:"";position:absolute;left:11px;top:13px;width:12px;height:12px;border:2px solid var(--ct,#7c8da9);border-radius:3px}[data-visual=caderno] .cartao.feito::before{background:var(--ct,#7c8da9)}[data-visual=caderno] .cartao:hover{background:#fff6cf}[data-visual=caderno] .cartao:focus-visible{outline-color:#2b4a80;outline-offset:-3px}[data-visual=caderno] .cartao.voa{background:#fff6cf}[data-visual=caderno] .capa{display:none}
+[data-visual=caderno] .via>.novo,[data-visual=caderno] .via>form{margin:6px 10px 0 40px}[data-visual=caderno] #ficha h3,[data-visual=caderno] #ficha .cab textarea{font-size:17px}[data-visual=caderno] .visao h2,[data-visual=caderno] .frase{font-size:18px}
+
+/* Placa: sinalização de fábrica, letra grande para ler de longe */
+[data-visual=placa]{--mata:#111;--mata2:#111;--fundo:#f7c600;--papel:#fff;--tinta:#111;--fraco:#3d3d3d;--fio:#111;--brasa:#c4161c;--foco:#0050b3;--topo:#111;--titulo:"Arial Black","Franklin Gothic Heavy",Roboto,sans-serif;--sobref:#111}
+[data-visual=placa] #topo{border-bottom:12px solid;border-image:repeating-linear-gradient(-45deg,#111 0 14px,#f7c600 14px 28px) 12}[data-visual=placa] body{font-size:16px}
+[data-visual=placa] .linha{gap:12px}[data-visual=placa] .via{padding:0}[data-visual=placa] .via header{background:#111;padding:6px 6px 6px 14px;margin-bottom:10px}[data-visual=placa] .via header h2,[data-visual=placa] .via header .n,[data-visual=placa] .via header button{color:#fff}[data-visual=placa] .via header h2{font-size:21px}[data-visual=placa] .via header .n{font-size:21px;color:#f7c600}
+[data-visual=placa] .cartao{border:3px solid #111;border-radius:0;font-size:19px;font-weight:600;line-height:1.25}[data-visual=placa] .cartao .pe,[data-visual=placa] .tag{font-size:15px}[data-visual=placa] .cartao:hover{background:#fff4c2}[data-visual=placa] .capa{border-radius:0}[data-visual=placa] .cheia header .n{color:#ff8d80}
+@media(min-width:641px){[data-visual=placa] .via:not(.recolhida){flex-basis:360px}}
+@media(max-width:640px){[data-visual=faixas] .via{grid-template-columns:minmax(0,1fr);grid-template-rows:none;padding:10px 14px}[data-visual=faixas] .pilha{grid-column:1;grid-row:auto;flex-wrap:nowrap;overflow-x:auto;padding:6px 0}[data-visual=faixas] .cartao,[data-visual=faixas] .vaga{flex:0 0 210px}[data-visual=placa] .barra h1{font-size:20px}}
