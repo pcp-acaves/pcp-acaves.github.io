@@ -81,13 +81,13 @@ function recado(t, desfazer) {
   clearTimeout(recado.t); recado.t = setTimeout(() => r.replaceChildren(), 6000);
 }
 
-/* ---------- casca de programa: menu lateral, barra de status e movimento (só nos visuais pg-) ---------- */
+/* ---------- casca de programa: menu lateral, barra de status e movimento ---------- */
 const TRACOS = { clientes: "M9 11a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7ZM3 20c0-3.6 2.6-6 6-6s6 2.4 6 6M16 4.6a3.5 3.5 0 0 1 0 5.9M18 14.6c1.9.8 3 2.8 3 5.4", status: "M4 6h16M4 12h10M4 18h6", quadro: "M4 4h4.5v16H4zM9.8 4h4.5v10H9.8zM15.5 4H20v13h-4.500z", equipamentos: "M4 20V9l8-5 8 5v11zM8 20v-6h8v6M8 17h8", tabela: "M4 5h16v14H4zM4 10h16M10 5v14", calendario: "M4 6h16v14H4zM4 10.500h16M8 3.500v4M16 3.500v4", tempo: "M4 6h8M8 12h9M13 18h7", painel: "M4 20V11M9.300 20V5M14.700 20v-7M20 20V8", locais: "M12 21s6.500-6 6.500-11a6.500 6.500 0 0 0-13 0c0 5 6.500 11 6.500 11ZM12 12.200a2.200 2.200 0 1 0 0-4.400 2.200 2.200 0 0 0 0 4.400Z", regras: "M13 3 5 13.500h6L10.500 21 19 10h-6z", historico: "M4 5v5h5M4.600 10A8 8 0 1 1 4 13M12 8v4.500l3 2", casa: "M4 11l8-7 8 7v9h-5.500v-6h-5v6H4z", mais: "M12 5v14M5 12h14", sino: "M6 17V11a6 6 0 0 1 12 0v6l1.500 1.500h-15zM10 21h4", pincel: "M14.500 4.500 19.500 9.500 11 18l-5 1 1-5zM12 7l5 5", funil: "M4 5h16l-6 7.500V19l-4-2v-4.500z", ajustes: "M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6ZM12 3v3M12 18v3M3 12h3M18 12h3M5.600 5.600l2.200 2.200M16.200 16.200l2.200 2.200M18.400 5.600l-2.200 2.200M7.800 16.200l-2.200 2.200", marcar: "M4 4h16v16H4zM8 12l3 3 5-6", menu: "M4 7h16M4 12h16M4 17h16" };
 function icone(n) {
   const N = "http://www.w3.org/2000/svg", s = document.createElementNS(N, "svg"), p = document.createElementNS(N, "path");
   s.setAttribute("viewBox", "0 0 24 24"); s.setAttribute("class", "ic ic-" + n); s.setAttribute("aria-hidden", "true"); p.setAttribute("d", TRACOS[n]); s.append(p); return s;
 }
-const casca = () => document.documentElement.dataset.visual.startsWith("pg-"), parado = () => document.documentElement.dataset.mov === "nao";
+const parado = () => document.documentElement.dataset.mov === "nao";
 const visoesDoQuadro = () => Object.entries(VISOES).filter(([k]) => k === "equipamentos" ? PEDIDOS : temPedidos(quadro) || !DE_PEDIDO.includes(k));
 let ladoFeito = "", salvoAs = "", pousou = null;
 function lado() {
@@ -107,7 +107,7 @@ function lado() {
   const m = l.querySelector(".aqui"); m.hidden = !b; if (b) { m.style.transform = `translateY(${b.offsetTop}px)`; m.style.height = b.offsetHeight + "px"; }
 }
 function rodape() {
-  const r = $("#rodape"); if (!casca()) return r.replaceChildren();
+  const r = $("#rodape");
   const txt = estado === "fora" ? "Sem internet. Guardado neste aparelho" : estado === "erro" ? "Sem contato com o Drive. Guardado neste aparelho" : estado === "login" ? "Entre de novo para salvar no Drive" : DEMO ? "Exemplo, nada vai para o Drive" : sujo || !salvoAs ? "Salvando no Drive" : "Salvo no Drive às " + salvoAs;
   let conta = "";
   if (quadro) { const p = temPedidos(quadro), cs = p ? db.listar("cartao", c => c.quadro === quadro && c.pedido && !c.feito && !c.arquivado) : listas().flatMap(l => cartoes(l.id)).filter(c => !F.separador(c) && !c.feito), n = cs.length, a = cs.filter(atrasado).length, s = n === 1 ? "" : "s"; conta = n + (p ? " pedido" : " cartão").replace("cartão", n === 1 ? "cartão" : "cartões").replace("pedido", "pedido" + s) + " em aberto" + (a ? ", " + a + " atrasado" + (a > 1 ? "s" : "") : ""); }
@@ -115,7 +115,7 @@ function rodape() {
 }
 const fichaMenu = (_, x) => [h("div", { class: "cab" }, h("h2", { style: "flex:1" }, "Ir para"), x), h("div", { class: "irpara" }, visoesDoQuadro().map(([k, t]) => h("button", { "aria-current": visao === k ? "page" : null, onclick: () => { ficha = null; if (visao === k) desenhar(); else location.hash = endereco(k); } }, icone(k), t)))];
 // os cartões deslizam do lugar antigo para o novo; o concluído dá um sinal
-function fotografar() { const m = new Map(); if (casca() && !parado()) document.querySelectorAll("#tela .linha .cartao").forEach(c => { const r = c.getBoundingClientRect(); m.set(c.dataset.id, [r.left, r.top, c.classList.contains("feito")]); }); return m; }
+function fotografar() { const m = new Map(); if (!parado()) document.querySelectorAll("#tela .linha .cartao").forEach(c => { const r = c.getBoundingClientRect(); m.set(c.dataset.id, [r.left, r.top, c.classList.contains("feito")]); }); return m; }
 function deslizar(antes) {
   if (!antes.size) return; const so = pousou; pousou = null;
   const ps = [...document.querySelectorAll("#tela .linha .cartao")].map(c => [c, c.getBoundingClientRect(), antes.get(c.dataset.id)]);
@@ -133,12 +133,11 @@ function tocar(b, x, y, dec) {
   b.classList.remove("tocou"); void b.offsetWidth; b.classList.add("tocou"); setTimeout(() => b.classList.remove("tocou"), 520 - dec);
 }
 let toque = null;
-addEventListener("pointerdown", e => { const b = casca() && !e.button && e.target.closest && e.target.closest("button"); toque = null; if (b && !b.disabled) { toque = { b, t: performance.now(), n: b.textContent }; tocar(b, e.clientX, e.clientY, 0); } }, true);
+addEventListener("pointerdown", e => { const b = !e.button && e.target.closest && e.target.closest("button"); toque = null; if (b && !b.disabled) { toque = { b, t: performance.now(), n: b.textContent }; tocar(b, e.clientX, e.clientY, 0); } }, true);
 addEventListener("click", e => {
-  const b = casca() && e.target.closest && e.target.closest("button"); if (!b) return; const q = toque && toque.b === b ? toque : null; if (!q) return tocar(b, 0, 0, 0);
+  const b = e.target.closest && e.target.closest("button"); if (!b) return; const q = toque && toque.b === b ? toque : null; if (!q) return tocar(b, 0, 0, 0);
   setTimeout(() => { if (b.isConnected) return; const em = document.elementFromPoint(e.clientX, e.clientY), n = em && em.closest("button"), d = performance.now() - q.t; if (n && n.textContent === q.n && d < 400) tocar(n, e.clientX, e.clientY, d); }, 0);
 }, true);
-addEventListener("pointermove", e => { if (document.documentElement.dataset.visual !== "pg-campanula" || e.pointerType !== "mouse") return; const b = e.target.closest && e.target.closest("button"); if (b && !b.classList.contains("tocou")) { const r = b.getBoundingClientRect(); b.style.setProperty("--x", e.clientX - r.left + "px"); b.style.setProperty("--y", e.clientY - r.top + "px"); } }, { passive: true });
 
 /* ---------- telas ---------- */
 function irPara(q) { location.hash = q ? "q=" + q : ""; }
@@ -152,7 +151,7 @@ function lerEndereco() {
 function topo() {
   $("#topo").replaceChildren(h("button", { class: "marca", onclick: () => irPara(""), title: "Ver todos os quadros" }, "PCP AC AVES"),
     ...(quadro ? [h("input", { type: "search", placeholder: DE_PEDIDO.includes(visao) ? "Buscar cliente" : visao === "equipamentos" ? "Buscar equipamento" : "Buscar cartão", "aria-label": "Buscar", value: busca, oninput: e => { busca = e.target.value; desenhar(); } })] : [h("span", { style: "margin-left:auto" })]),
-    h("button", { class: "tb", id: "btAvisos", onclick: verAvisos }, icone("sino"), h("span", {}, "Avisos")), h("button", { class: "tb", onclick: () => { ficha = { tipo: "visual" }; telaFicha(); } }, icone("pincel"), h("span", {}, "Visual")), h("span", { class: "eu" }, nomeDe(eu)));
+    h("button", { class: "tb", id: "btAvisos", onclick: verAvisos }, icone("sino"), h("span", {}, "Avisos")), h("span", { class: "eu" }, nomeDe(eu)));
 }
 function desenhar() {
   indice = {};
@@ -265,7 +264,7 @@ function fechar() { soltar(); ficha = null; desenhar(); }
 function telaFicha() {
   const f = $("#ficha"), y = f.scrollTop; f.hidden = !ficha; if (!ficha) return f.replaceChildren();
   const x = h("button", { class: "fechar", onclick: fechar }, "Fechar");
-  const livre = { avisos: fichaAvisos, visual: fichaVisual, ajuda: fichaAjuda, pedido: fichaPedido, equip: fichaEquip, excluir: fichaExcluir, menu: fichaMenu }[ficha.tipo];
+  const livre = { avisos: fichaAvisos, ajuda: fichaAjuda, pedido: fichaPedido, equip: fichaEquip, excluir: fichaExcluir, menu: fichaMenu }[ficha.tipo];
   if (livre) { f.replaceChildren(...[livre(null, x)].flat(9).filter(e => e || e === 0)); f.scrollTop = y; return; }
   const o = ficha.tipo === "quadro" ? db.ler("quadro", quadro) : db.ler(ficha.tipo, ficha.id);
   if (!o) { ficha = null; f.hidden = true; return; }
@@ -405,7 +404,8 @@ function fichaQuadro(q, x) {
     h("textarea", { "aria-label": "Sobre o quadro", placeholder: "Para que serve este quadro?", maxlength: 4000, value: q.texto || "", onchange: campo("quadro", q, "texto") }),
     h("div", { class: "acoes" }, h("button", { "aria-pressed": String(q["f_" + eu] === true), onclick: () => g({ ["f_" + eu]: q["f_" + eu] !== true }) }, q["f_" + eu] ? "Nos favoritos" : "Favoritar"), h("button", { "aria-pressed": String(!!q.modelo), onclick: () => g({ modelo: !q.modelo }) }, q.modelo ? "É um modelo" : "Usar como modelo"), h("button", { onclick: () => { let n; soltar(); guardar(() => { n = F.copiarQuadro(db, q.id, q.nome + " (cópia)"); }); irPara(n); } }, "Copiar quadro"), h("button", { onclick: () => { let n; soltar(); guardar(() => { n = F.copiarQuadro(db, q.id, q.nome + " (novo)", false); }); irPara(n); } }, "Copiar só as listas"), h("button", { onclick: () => baixar(q.nome + ".csv", planilha(q), "text/csv;charset=utf-8") }, "Baixar planilha"), h("button", { onclick: () => { fechar(); setTimeout(() => window.print(), 100); } }, "Imprimir")),
     h("div", { class: "pilhaf" }, h("label", { class: "campo" }, "Destacar cartão parado na mesma lista há quantos dias (0 = não destacar)", h("input", { type: "number", min: 0, max: 365, value: q.parado ?? 5, onchange: e => g({ parado: Math.min(365, Math.max(0, Math.round(Number(e.target.value) || 0))) }) }))),
-    ...secao("Fundo do quadro", h("div", { class: "escolhas" }, h("button", { "aria-pressed": String(!q.fundo), onclick: () => g({ fundo: null }) }, "Do visual"), Object.entries(FUNDOS).map(([k, [cor, n]]) => h("button", { class: "amostra", cor, title: n, "aria-label": "Fundo " + n, "aria-pressed": String(q.fundo === k), onclick: () => g({ fundo: k }) }))), h("label", { class: "campo", style: "margin-top:8px" }, "Ou usar uma foto", h("input", { type: "file", accept: "image/*", onchange: async e => { const a = e.target.files[0]; soltar(); if (!a) return; let u = null; try { u = await miniatura(a, [[800, .5], [640, .4], [480, .35], [360, .3], [240, .3]], 19500); } catch { } u ? guardar(() => db.gravar("quadro", q.id, { fundo: u })) : recado("Não consegui usar esta imagem. Use JPG ou PNG."); } }))),
+    ...secao("Fundo do quadro", h("div", { class: "escolhas" }, h("button", { "aria-pressed": String(!q.fundo), onclick: () => g({ fundo: null }) }, "Padrão"), Object.entries(FUNDOS).map(([k, [cor, n]]) => h("button", { class: "amostra", cor, title: n, "aria-label": "Fundo " + n, "aria-pressed": String(q.fundo === k), onclick: () => g({ fundo: k }) }))), h("label", { class: "campo", style: "margin-top:8px" }, "Ou usar uma foto", h("input", { type: "file", accept: "image/*", onchange: async e => { const a = e.target.files[0]; soltar(); if (!a) return; let u = null; try { u = await miniatura(a, [[800, .5], [640, .4], [480, .35], [360, .3], [240, .3]], 19500); } catch { } u ? guardar(() => db.gravar("quadro", q.id, { fundo: u })) : recado("Não consegui usar esta imagem. Use JPG ou PNG."); } }))),
+    h("label", { class: "cheque" }, h("input", { type: "checkbox", checked: !parado(), onchange: e => { por("pcp_mov", e.target.checked); animar(e.target.checked); } }), "Animações neste aparelho"),
     h("button", { class: "liso", onclick: () => { ficha = { tipo: "ajuda" }; telaFicha(); } }, "Ver os atalhos do teclado"),
     ...secao("Etiquetas", ...etiquetas(q.id).map(t => h("div", { class: "junto" }, h("span", { class: "tag", cor: t.cor, style: "width:28px" }), h("input", { "aria-label": "Nome da etiqueta " + t.nome, value: t.nome, maxlength: 30, onchange: e => { const v = e.target.value.trim(); if (v) guardar(() => t.fixa ? db.gravar("quadro", q.id, { ["tag_" + t.id]: v }) : db.gravar("etiqueta", t.id, { nome: v })); } }), t.fixa ? null : tira("etiqueta", t, "Etiqueta tirada."))),
       linhaForm("ne", "Etiqueta nova", "Criar", v => guardar(() => { const n = db.listar("etiqueta", e => e.quadro === q.id).length; db.gravar("etiqueta", novoId(), { quadro: q.id, nome: v, cor: ["#34507a", "#8a3324", "#2f6b4f", "#6b4a86", "#806000", "#3b3f45"][n % 6], ordem: n }); }), 30)),
@@ -588,8 +588,8 @@ function visaoClientes() {
 }
 function desenhoFluxo(pai, deitado) {   // no celular o desenho desce, em vez de ir para o lado
   const es = F.fluxo(db, pai); if (!es.length) return h("p", { class: "vazio" }, "Este pedido está sem etapas.");
-  const cols = Math.max(...es.map(e => e.col)) + 1, fils = Math.max(...es.map(e => e.fil)) + 1, area = deitado ? innerWidth - 30 : $("#tela").clientWidth - (casca() ? 330 : 400);
-  const px = deitado ? Math.max(104, Math.min(170, area / fils)) : Math.max(casca() ? 134 : 142, Math.min(210, area / cols)), W = px - (deitado ? 10 : casca() ? 20 : 30), H = deitado ? 86 : 82, py = H + (deitado ? 28 : 26);
+  const cols = Math.max(...es.map(e => e.col)) + 1, fils = Math.max(...es.map(e => e.fil)) + 1, area = deitado ? innerWidth - 30 : $("#tela").clientWidth - 330;
+  const px = deitado ? Math.max(104, Math.min(170, area / fils)) : Math.max(134, Math.min(210, area / cols)), W = px - (deitado ? 10 : 20), H = deitado ? 86 : 82, py = H + (deitado ? 28 : 26);
   const xy = e => deitado ? [e.fil * px, e.col * py] : [e.col * px, e.fil * py], larg = (deitado ? fils : cols) * px - (px - W), alt = (deitado ? cols : fils) * py, por = new Map(es.map(e => [e.c.id, e])), NS = "http://www.w3.org/2000/svg", svg = document.createElementNS(NS, "svg");
   svg.setAttribute("width", larg); svg.setAttribute("height", alt); svg.setAttribute("aria-hidden", "true");
   for (const e of es) for (const d of e.de) {
@@ -663,14 +663,9 @@ function secaoPedido(c) {
       em ? null : escolha("Juntar este cartão em", "", [["", "Juntar este cartão em..."], ...pode.map(k => [k.id, nomeCartao(k)])], v => v && comVolta(() => { if (!F.juntar(db, c.id, v)) recado("Este cartão já contém o outro."); }, "Cartões juntos.")))];
 }
 
-const VISUAIS = { "pg-forno": ["Forno", "Claro. O botão esquenta, e o cartão também, conforme fica pronto", ["#24343b", "#e6ecee", "#c44700"]], "pg-maquina": ["Máquina", "Verde da fábrica, com teclas que afundam de verdade", ["#0b4a34", "#cdd8d2", "#f6c51b"]], "pg-campanula": ["Campânula", "Escuro e quente, a luz segue o mouse", ["#2b2320", "#4a3d37", "#ffb52e"]], "pg-escritorio": ["Escritório", "Azul e branco, compacto, cabe mais na tela", ["#1b3fa8", "#f3f6fb", "#ffffff"]], "ft-cabine": ["Cabine", "Painel de instrumentos com luzes de andamento", ["#05202a", "#0f4352", "#7fe7ff"]], "ft-ponte": ["Ponte de comando", "Telas curvas em volta de você, horizonte ao fundo", ["#152850", "#5a5f93", "#ffb27a"]], "ft-casulo": ["Casulo", "Claro, arredondado, com anel de andamento", ["#ffffff", "#d3dde3", "#f05a00"]], "ft-laser": ["Laser", "O feixe avança conforme os itens ficam prontos", ["#1c080b", "#42191f", "#ff5a45"]], "ft-fluxo": ["Fluxo", "Setas de produção no verde da marca", ["#00452a", "#2db577", "#7bf7b8"]], "ft-sinal": ["Sinal", "Número gigante por lista, em azul elétrico", ["#1a22e0", "#ffffff", "#fff04a"]], "ac-logo": ["AC Aves", "Fundo branco, verde e vermelho da logo", ["#00693c", "#ffffff", "#ed1c24"]], "ac-pinto": ["Pintinho", "Amarelo do pintinho com verde da marca", ["#f9df5b", "#ffffff", "#00693c"]], "ac-verde": ["Verde cheio", "Fundo todo no verde da marca", ["#00502e", "#00693c", "#ffffff"]], "ac-planilha": ["Planilha", "Grade apertada, cabe mais na tela", ["#1b6e3c", "#ffffff", "#e4e4e4"]], "ac-sistema": ["Sistema", "Cinza e azul, como programa antigo de Windows", ["#0a246a", "#d4d0c8", "#ffffff"]], "ac-cheia": ["Etiqueta cheia", "O cartão inteiro na cor da etiqueta", ["#c8101a", "#1358a8", "#1c7a3a"]], "ac-azul": ["Azul e laranja", "Fundo azul forte, barra laranja", ["#ff8a00", "#0b4ea2", "#ffffff"]], "ac-vermelho": ["Vermelho", "Vermelho e cinza claro", ["#c4121a", "#ececec", "#ffffff"]], "ac-preto": ["Preto no branco", "Só a etiqueta e o atraso têm cor", ["#000000", "#ffffff", "#c8101a"]], "ac-cinza": ["Cinza escuro", "Escuro neutro com nomes em amarelo", ["#1f1f1f", "#444444", "#f3d64e"]], trilho: ["Trilho", "Linha de produção com uma estação por lista", ["#173f35", "#e9ede6", "#c9531c"]], chapa: ["Chapa", "Aço escovado, canto cortado e linha de dobra", ["#2d3a43", "#c3ccd2", "#0f62a8"]], prancha: ["Prancha", "Desenho técnico em azul sobre papel milimetrado", ["#1c3c8c", "#f4f8ff", "#c8321f"]], expedicao: ["Expedição", "Etiquetas de papelão com furo e letra de estêncil", ["#3d4c50", "#d8b687", "#a3341d"]], fichas: ["Porta-fichas", "Fichas em T no quadro de metal, coloridas pela etiqueta", ["#39424b", "#87919a", "#f1e9b8"]], faixas: ["Faixas", "Listas deitadas, uma embaixo da outra, para ver muito de uma vez", ["#22314a", "#ffffff", "#a3195b"]], noite: ["Turno da noite", "Escuro, descansa a vista", ["#121d30", "#2a3c58", "#e0ad4b"]], aviario: ["Aviário", "Cada lista é um galpão com telhado", ["#8e2f23", "#cfe3ea", "#6f8f3d"]], caderno: ["Caderno", "Folha pautada, cartões escritos em linha", ["#4d6484", "#ffffff", "#d0455a"]], placa: ["Placa", "Letra grande e alto contraste, para ler de longe na fábrica", ["#111111", "#f7c600", "#ffffff"]] };
-function vestir(v) { if (!VISUAIS[v]) v = "pg-forno"; document.documentElement.dataset.visual = v; document.querySelector("meta[name=theme-color]").content = VISUAIS[v][2][0]; return v; }
 // escolha do próprio programa: não depende de o Windows estar com as animações desligadas
 function animar(v) { document.documentElement.dataset.mov = v ? "sim" : "nao"; }
 animar(ler("pcp_mov", true));
-vestir(QS.get("visual") || ler("pcp_visual", "pg-forno"));
-const botaoVisual = ([k, [n, t, cs]]) => h("button", { "aria-pressed": String(document.documentElement.dataset.visual === k), onclick: () => { por("pcp_visual", vestir(k)); ladoFeito = ""; desenhar(); } }, h("span", { class: "tiras" }, cs.map(c => h("i", { cor: c }))), h("span", {}, h("strong", {}, n), h("small", {}, t)));
-const fichaVisual = (_, x) => [h("div", { class: "cab" }, h("h2", { style: "flex:1" }, "Visual"), x), h("p", {}, "Vale só para este aparelho. Cada pessoa escolhe o seu."), casca() && h("label", { class: "cheque" }, h("input", { type: "checkbox", checked: !parado(), onchange: e => { por("pcp_mov", e.target.checked); animar(e.target.checked); } }), "Animações"), h("div", { class: "visuais" }, Object.entries(VISUAIS).filter(([k]) => k.startsWith("pg-")).map(botaoVisual)), h("details", { open: !document.documentElement.dataset.visual.startsWith("pg-") }, h("summary", {}, "Visuais anteriores"), h("div", { class: "visuais" }, Object.entries(VISUAIS).filter(([k]) => !k.startsWith("pg-")).map(botaoVisual)))];
 
 const FUNDOS = { verde: ["#00502e", "verde"], azul: ["#123a6b", "azul"], vinho: ["#6b1420", "vinho"], grafite: ["#2b3238", "grafite"], areia: ["#e6dcc6", "areia", 1], gelo: ["#dfe9ee", "gelo", 1] };
 function vestirFundo(q) {
@@ -720,8 +715,7 @@ function pegar(e, id) {
   const sobe = ev => { if (ev.pointerId !== e.pointerId) return; const clique = !ativo && !fim; acaba(true); if (!clique) return;
     if (selecionando || ev.ctrlKey || ev.metaKey || ev.shiftKey) return marcarSel(id);
     const o = F.alvo(db, id);
-    // no visual Caderno o quadradinho da margem conclui o cartão
-    if (document.documentElement.dataset.visual === "caderno" && x0 - caixa.left < 33) guardar(() => marcarFeito(o, !db.ler("cartao", o).feito)); else abrir(o); };
+    abrir(o); };
   const cancela = ev => ev.pointerId === e.pointerId && acaba(false), tecla = ev => ev.key === "Escape" && acaba(false);
   addEventListener("pointermove", move); addEventListener("pointerup", sobe); addEventListener("pointercancel", cancela); addEventListener("touchmove", trava, { passive: false }); addEventListener("keydown", tecla);
   if (dedo) espera = setTimeout(comeca, 260);
