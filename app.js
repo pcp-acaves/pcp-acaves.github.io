@@ -144,7 +144,7 @@ function irPara(q) { location.hash = q ? "q=" + q : ""; }
 function lerEndereco() {
   const p = new URLSearchParams(location.hash.slice(1)), q = p.get("q"), c = p.get("c");
   if (q !== quadro || !$("#topo").childNodes.length) { quadro = q; busca = ""; dePessoa = ""; filtro = { etiqueta: "", prazo: "" }; tudoNaTabela = false; }
-  sel.clear(); selecionando = false;
+  sel.clear(); selecionando = false; montando = null;
   visao = VISOES[p.get("v")] ? p.get("v") : temPedidos(q) ? "clientes" : "quadro"; if (DE_PEDIDO.includes(visao) && !temPedidos(q)) visao = "quadro"; novaEm = null; histMax = 100;
   ficha = c && db.ler("cartao", c) ? { tipo: "cartao", id: c } : null; topo(); desenhar();
 }
@@ -198,10 +198,10 @@ function passa(c) {
 }
 function telaQuadro(q) {
   if (visao !== "quadro") {
-    const a = $(".visao"), y = a && a.dataset.v === visao ? a.scrollTop : 0, r = a && a.querySelector(".rolax"), x = r ? r.scrollLeft : 0;
+    const a = $(".visao"), y = a && a.dataset.v === visao ? a.scrollTop : 0, r = a && a.querySelector(".rolax"), x = r ? r.scrollLeft : 0, z = r ? r.scrollTop : 0;
     const corpo = h("div", { class: "visao", "data-v": visao }, { tabela: visaoTabela, calendario: visaoCalendario, tempo: visaoTempo, clientes: visaoClientes, status: visaoStatus, equipamentos: visaoEquipamentos, painel: visaoPainel, locais: visaoLocais, regras: visaoRegras, historico: visaoHistorico }[visao]());
     $("#tela").replaceChildren(h("div", { class: "barra" }, h("h1", {}, q.nome), ...(["painel", "regras", "historico", "equipamentos", ...DE_PEDIDO].includes(visao) ? [] : filtros()), [...DE_PEDIDO, "equipamentos"].includes(visao) && h("button", { class: "cheio", onclick: () => { ficha = { tipo: "pedido" }; telaFicha(); } }, icone("mais"), "Novo pedido"), h("button", { onclick: () => { ficha = { tipo: "quadro" }; telaFicha(); } }, icone("ajustes"), "Ajustes")), abas(), corpo);
-    corpo.scrollTop = y; const n = corpo.querySelector(".rolax"); if (n) n.scrollLeft = x; return;
+    corpo.scrollTop = y; const n = corpo.querySelector(".rolax"); if (n) { n.scrollLeft = x; n.scrollTop = z; } return;
   }
   const nc = $("#novoCartao"), rasc = nc && novaEm ? { v: nc.value, a: nc.selectionStart, b: nc.selectionEnd, foco: document.activeElement === nc } : null;
   const antes = $(".linha"), x = antes && antes.dataset.q === quadro ? antes.scrollLeft : 0, y0 = antes && antes.dataset.q === quadro ? antes.scrollTop : 0, ys = {};
@@ -264,7 +264,7 @@ function fechar() { soltar(); ficha = null; desenhar(); }
 function telaFicha() {
   const f = $("#ficha"), y = f.scrollTop; f.hidden = !ficha; if (!ficha) return f.replaceChildren();
   const x = h("button", { class: "fechar", onclick: fechar }, "Fechar");
-  const livre = { avisos: fichaAvisos, ajuda: fichaAjuda, pedido: fichaPedido, equip: fichaEquip, excluir: fichaExcluir, menu: fichaMenu }[ficha.tipo];
+  const livre = { avisos: fichaAvisos, ajuda: fichaAjuda, pedido: fichaPedido, excluir: fichaExcluir, menu: fichaMenu }[ficha.tipo];
   if (livre) { f.replaceChildren(...[livre(null, x)].flat(9).filter(e => e || e === 0)); f.scrollTop = y; return; }
   const o = ficha.tipo === "quadro" ? db.ler("quadro", quadro) : db.ler(ficha.tipo, ficha.id);
   if (!o) { ficha = null; f.hidden = true; return; }
@@ -609,12 +609,12 @@ function equips() {
 const equipIgual = n => equips().find(k => limpo(k.nome.trim()) === limpo(n.trim()));
 const novoEquip = nome => { const id = novoId(); db.gravar("equip", id, { quadro, nome: nome.trim(), etapas: JSON.stringify(FABRICA), ordem: Date.now() }); return id; };
 function visaoEquipamentos() {
+  const aberto = montando && !busca.trim() && db.ler("equip", montando.id); if (aberto && !aberto.apagado) return telaEtapas(aberto);
   const todos = equips(), b = limpo(busca.trim()), es = todos.filter(e => limpo(e.nome).includes(b)), faltam = CATALOGO.flatMap(([, ns]) => ns).filter(n => !equipIgual(n));
-  const abreEt = id => { ficha = { tipo: "equip", id }; telaFicha(); };
   return [h("div", { class: "cadastro" }, h("form", { class: "junto", onsubmit: ev => { ev.preventDefault(); const v = ev.target.nome.value.trim(); if (!v) return recado("Escreva o nome do equipamento."); if (equipIgual(v)) return recado("Esse equipamento já está cadastrado."); soltar(); ev.target.nome.value = ""; let id; comVolta(() => { id = novoEquip(v); }, v + " cadastrado."); abreEt(id); } },
       h("input", { name: "nome", maxlength: 80, autocomplete: "off", placeholder: "Nome do equipamento novo", "aria-label": "Nome do equipamento novo" }), h("button", { class: "cheio" }, "Cadastrar")),
     h("p", { class: "vazio" }, "Os equipamentos daqui aparecem na lista do Novo pedido, em todos os quadros."),
-    es.map(e => { const et = F.etapasDe(e); return h("div", { class: "eqp" }, h("span", {}, h("strong", {}, e.nome), h("small", {}, et.length ? et.map(k => k.n).join(", ") : "Sem etapas")), h("div", { class: "acoesm" }, h("button", { "aria-label": "Mudar " + e.nome, onclick: () => abreEt(e.id) }, "Mudar"), h("button", { "aria-label": "Fazer pedido de " + e.nome, onclick: () => { pedidoNovo.equip = e.id; ficha = { tipo: "pedido" }; telaFicha(); } }, "Fazer pedido"))); }),
+    es.map(e => { const et = F.etapasDe(e); return h("div", { class: "eqp" }, h("span", {}, h("strong", {}, e.nome), h("small", {}, et.length ? et.map(k => k.n).join(", ") : "Sem etapas")), h("div", { class: "acoesm" }, h("button", { "aria-label": "Editar etapas de " + e.nome, onclick: () => abreEt(e.id) }, "Editar etapas"), h("button", { "aria-label": "Fazer pedido de " + e.nome, onclick: () => { pedidoNovo.equip = e.id; ficha = { tipo: "pedido" }; telaFicha(); } }, "Fazer pedido"))); }),
     es.length ? null : h("p", { class: "vazio" }, todos.length ? "Nenhum equipamento com esse nome." : "Nenhum equipamento cadastrado ainda."),
     faltam.length ? h("details", { open: todos.length ? null : true }, h("summary", {}, "Sugestões: nomes do site e das pastas da ACaves (" + faltam.length + ")"), h("button", { onclick: () => comVolta(() => faltam.forEach(novoEquip), faltam.length + " equipamentos cadastrados.") }, "Cadastrar todos"),
       faltam.map(n => h("div", { class: "eqp" }, h("span", {}, n), h("button", { "aria-label": "Cadastrar " + n, onclick: () => comVolta(() => novoEquip(n), n + " cadastrado.") }, "Cadastrar")))) : null)];
@@ -639,15 +639,68 @@ function fichaPedido(_, x) {
     h("button", { class: "cheio" }, "Criar pedido")),
     h("button", { onclick: vaiCadastro }, "Cadastrar ou mudar equipamentos")];
 }
-function fichaEquip(_, x) {
-  const e = db.ler("equip", ficha.id); if (!e || e.apagado) return fichaPedido(_, x);
-  const et = F.etapasDe(e), poe = l => guardar(() => db.gravar("equip", e.id, { etapas: JSON.stringify(l) }));
-  const tira = i => poe(et.filter((_, k) => k !== i).map(k => ({ n: k.n, j: k.j.filter(a => a !== i).map(a => a > i ? a - 1 : a) })));
-  return [h("div", { class: "cab" }, h("textarea", { rows: 1, "aria-label": "Nome do equipamento", maxlength: 80, value: e.nome, onchange: ev => { const v = ev.target.value.trim(), ja = v && equipIgual(v); if (!v || (ja && ja.id !== e.id)) { ev.target.value = e.nome; return recado(v ? "Já existe um equipamento com esse nome." : "O equipamento precisa de um nome."); } guardar(() => db.gravar("equip", e.id, { nome: v })); } }), x), h("p", { class: "vazio" }, "Cada etapa vira um cartão na lista de mesmo nome. Marque quais etapas se juntam nela: ela só fica liberada quando todas estiverem prontas. Vale para os próximos pedidos."),
-    ...et.map((k, i) => h("fieldset", {}, h("div", { class: "junto" }, h("input", { "aria-label": "Nome da etapa " + (i + 1), maxlength: 60, value: k.n, onchange: ev => { const v = ev.target.value.trim(); if (v) poe(et.map((a, b) => b === i ? { ...a, n: v } : a)); } }), h("button", { class: "liso", "aria-label": "Tirar a etapa " + k.n, onclick: () => tira(i) }, "Tirar")),
-      i ? h("div", { class: "escolhas" }, h("small", { class: "dica" }, "Junta aqui:"), et.slice(0, i).map((a, b) => h("button", { "aria-pressed": String(k.j.includes(b)), onclick: () => poe(et.map((c, d) => d === i ? { ...c, j: c.j.includes(b) ? c.j.filter(z => z !== b) : [...c.j, b].sort((p, q) => p - q) } : c)) }, a.n))) : null)),
-    linhaForm("et", "Etapa nova", "Adicionar", v => poe([...et, { n: v, j: et.length ? [et.length - 1] : [] }]), 60),
-    h("div", { class: "acoes" }, h("button", { class: "cheio", onclick: () => { pedidoNovo.equip = e.id; ficha = { tipo: "pedido" }; telaFicha(); } }, "Fazer um pedido deste"), h("button", { onclick: () => { ficha = null; const n = limpo(e.nome.trim()); comVolta(() => db.listar("equip", k => limpo(k.nome.trim()) === n).forEach(k => db.gravar("equip", k.id, { apagado: true })), "Equipamento tirado. Os pedidos já criados continuam."); } }, "Tirar equipamento"))];
+/* ---------- montar as etapas do equipamento com balões ligados ---------- */
+// caminho da linha entre dois balões; se houver outro balão na frente, passa pelo corredor embaixo da fileira
+function caminho(a, b, tu, tv, folga, tapado, deitado) {
+  const m = Math.max(b.u - 14, a.u + (a.tu || tu) + 6), u0 = a.u + (a.tu || tu), v0 = a.v + tv / 2, v1 = b.v + tv / 2, c = a.v + tv + folga / 2;
+  const ps = tapado ? [[u0, v0], [u0 + 7, v0], [u0 + 7, c], [m, c], [m, v1], [b.u, v1]] : [[u0, v0], [m, v0], [m, v1], [b.u, v1]];
+  return "M" + ps.map(([u, v]) => deitado ? v + " " + u : u + " " + v).join("L");
+}
+let montando = null;   // { id, foco, ligando, entre }; foco -1 = início
+const abreEt = id => { soltar(); ficha = null; montando = { id, foco: Math.max(-1, F.etapasDe(db.ler("equip", id)).length - 1), ligando: null, entre: false }; telaFicha(); desenhar(); };   // abre mostrando o começo
+function telaEtapas(e) {
+  const M = montando, et = F.etapasDe(e), deitado = innerWidth < 760; if (M.foco >= et.length) M.foco = et.length - 1; if (M.ligando !== null && M.ligando >= et.length) M.ligando = null;
+  const mostra = () => { const b = $(".no.foco"); if (b) b.scrollIntoView({ block: "nearest", inline: "nearest" }); };
+  const poe = (r, texto) => { M.foco = r.foco; M.ligando = null; M.entre = false; const f = () => db.gravar("equip", e.id, { etapas: JSON.stringify(r.et) }); if (texto) comVolta(f, texto); else { $("#recado").replaceChildren(); guardar(f); } mostra(); };   // o Desfazer antigo apagaria o que veio depois
+  const marca = i => { soltar(); M.foco = i; M.ligando = null; M.entre = false; desenhar(); mostra(); };
+  const liga = (a, b) => {
+    if (a === b) return marca(a);
+    if (F.vemAntes(et, a, b)) { M.ligando = null; M.foco = b; desenhar(); return recado(et[a].n + " já vem antes de " + et[b].n + "."); }
+    const r = F.ligarEtapas(et, a, b); if (!r) { M.ligando = null; desenhar(); return recado("Não dá: " + et[b].n + " já vem antes de " + et[a].n + "."); }
+    poe(r, et[a].n + " agora vem antes de " + et[b].n + ".");
+  };
+  const nova = n => { n = n.trim().slice(0, 60); if (n) poe(F.etapaNova(et, M.foco, n, M.entre)); };
+
+  /* desenho */
+  const ps = F.lugares(et.map(k => k.j)), cols = Math.max(0, ...ps.map(p => p.col)) + 1, fils = Math.max(0, ...ps.map(p => p.fil)) + 1, area = Math.max(280, $("#tela").clientWidth - (deitado ? 36 : 110));
+  const ini = deitado ? 44 : 84, fu = deitado ? 34 : 36, fv = deitado ? 12 : 22, larg = deitado ? Math.max(104, Math.min(180, (area - fv * (fils - 1)) / fils)) : Math.max(112, Math.min(180, (area - ini) / cols - fu)), alt = 58, tu = deitado ? alt : larg, tv = deitado ? larg : alt;
+  const cantos = ps.map(p => ({ u: ini + fu + p.col * (tu + fu), v: p.fil * (tv + fv) })), total = fils * (tv + fv) - fv, comeco = { u: 0, v: (total - tv) / 2, tu: ini };
+  const caixa = (c, u, v) => deitado ? `left:${c.v}px;top:${c.u}px;width:${v}px;height:${u}px` : `left:${c.u}px;top:${c.v}px;width:${u}px;height:${v}px`;
+  const NS = "http://www.w3.org/2000/svg", svg = document.createElementNS(NS, "svg"), du = ini + cols * (tu + fu) + 12, W = deitado ? total : du, H = deitado ? du : total;
+  svg.setAttribute("width", W); svg.setAttribute("height", H); svg.setAttribute("aria-hidden", "true");
+  const traco = (d, c) => { const l = document.createElementNS(NS, "path"); l.setAttribute("d", d); if (c) l.setAttribute("class", c); svg.append(l); return l; };
+  const seta = b => { const v = b.v + tv / 2; return "M" + [[b.u - 8, v - 5], [b.u - 1, v], [b.u - 8, v + 5]].map(([u, w]) => deitado ? w + " " + u : u + " " + w).join("L"); };
+  et.forEach((k, i) => { for (const a of k.j.length ? k.j : [-1]) { const tapado = a >= 0 && ps.some(p => p.fil === ps[a].fil && p.col > ps[a].col && p.col < ps[i].col); traco(caminho(a < 0 ? comeco : cantos[a], cantos[i], tu, tv, fv, tapado, deitado) + seta(cantos[i]), a === M.foco || i === M.foco ? "forte" : ""); } });
+  const quadroEt = h("div", { class: "etapas" + (M.ligando !== null ? " ligando" : ""), style: `width:${W}px;height:${H}px` }, svg);
+  const puxa = (ev, i) => {   // arrastar a bolinha até outro balão liga os dois
+    if (ev.button) return; const b = ev.currentTarget, x0 = ev.clientX, y0 = ev.clientY, cx = quadroEt.getBoundingClientRect(), o = b.getBoundingClientRect(); let fio = null, em = null; b.setPointerCapture(ev.pointerId);
+    const anda = m => { if (!fio && Math.hypot(m.clientX - x0, m.clientY - y0) < 7) return; if (!fio) { fio = traco("", "fio"); b.dataset.puxou = "1"; } fio.setAttribute("d", `M${o.left + o.width / 2 - cx.left} ${o.top + o.height / 2 - cx.top}L${m.clientX - cx.left} ${m.clientY - cx.top}`);
+      const q = document.elementFromPoint(m.clientX, m.clientY), n = q && q.closest(".no[data-i]"); if (em && em !== n) em.classList.remove("alvo"); em = n && Number(n.dataset.i) !== i ? n : null; if (em) em.classList.add("alvo"); };
+    const fim = m => { b.removeEventListener("pointermove", anda); b.removeEventListener("pointerup", fim); b.removeEventListener("pointercancel", fim); if (!fio) return; fio.remove(); if (em) { em.classList.remove("alvo"); if (m.type === "pointerup") liga(i, Number(em.dataset.i)); } setTimeout(() => delete b.dataset.puxou, 50); };
+    b.addEventListener("pointermove", anda); b.addEventListener("pointerup", fim); b.addEventListener("pointercancel", fim);
+  };
+  quadroEt.append(h("button", { class: "no comeco" + (M.foco === -1 && M.ligando === null ? " foco" : ""), disabled: M.ligando !== null, style: caixa(comeco, ini, tv), onclick: () => marca(-1) }, "Início"),
+    ...et.flatMap((k, i) => [h("button", { class: "no" + (i === M.foco && M.ligando === null ? " foco" : "") + (i === M.ligando ? " origem" : ""), "data-i": i, "aria-pressed": String(i === M.foco), style: caixa(cantos[i], tu, tv), onclick: () => M.ligando !== null ? liga(M.ligando, i) : marca(i) }, k.n),
+      M.ligando === null ? h("button", { class: "ponta", title: "Arraste até outra etapa para ligar", "aria-label": "Ligar " + k.n + " em outra etapa", style: deitado ? `left:${cantos[i].v + tv / 2}px;top:${cantos[i].u + tu}px` : `left:${cantos[i].u + tu}px;top:${cantos[i].v + tv / 2}px`, onpointerdown: ev => puxa(ev, i), onclick: ev => { if (ev.currentTarget.dataset.puxou) return; M.foco = i; M.ligando = i; desenhar(); } }) : null]).filter(Boolean));
+
+  /* painel de baixo */
+  const f = et[M.foco], depois = et.filter(k => M.foco < 0 ? !k.j.length : k.j.includes(M.foco)).map(k => k.n), junta = l => l.length > 1 ? l.slice(0, -1).join(", ") + " e " + l.at(-1) : l[0], nomeF = f ? f.n : "Início";
+  const usados = new Set(et.map(k => limpo(k.n.trim()))), nomes = [...new Map([...FABRICA, ...equips().flatMap(F.etapasDe)].map(k => [limpo(k.n.trim()), k.n.trim()])).entries()].filter(([k]) => !usados.has(k)).map(([, n]) => n);
+  const painel = M.ligando !== null ? h("div", { class: "painelet" }, h("div", { class: "cabm" }, h("strong", {}, "Clique na etapa que vem depois de " + et[M.ligando].n), h("button", { onclick: () => marca(M.ligando) }, "Cancelar"))) :
+    h("div", { class: "painelet" },
+      f ? h("div", { class: "etsel" }, h("input", { "aria-label": "Nome da etapa", maxlength: 60, value: f.n, onchange: ev => { const v = ev.target.value.trim(); if (v) poe({ foco: M.foco, et: et.map((a, b) => b === M.foco ? { ...a, n: v } : a) }); else ev.target.value = f.n; } }),
+        h("button", { onclick: () => { M.ligando = M.foco; desenhar(); } }, "Ligar em outra etapa"), h("button", { class: "perigo", onclick: () => poe(F.tirarEtapa(et, M.foco), "Etapa " + f.n + " tirada.") }, "Tirar etapa"),
+        f.j.length ? h("div", { class: "vem" }, h("span", {}, "Vem depois de"), f.j.map(a => h("button", { title: "Desligar", "aria-label": "Desligar de " + et[a].n, onclick: () => poe(F.soltarEtapas(et, a, M.foco), "Ligação entre " + et[a].n + " e " + f.n + " tirada.") }, et[a].n + " ×"))) : null) : null,
+      h("strong", { class: "tit" }, f ? "O que vem depois de " + nomeF + "?" : et.length ? "Qual outra etapa começa logo no início?" : "Qual é a primeira etapa?"),
+      depois.length ? h("div", { class: "escolhas modo" }, h("button", { "aria-pressed": String(!M.entre), onclick: () => { M.entre = false; desenhar(); } }, "Ao mesmo tempo que " + junta(depois)), h("button", { "aria-pressed": String(M.entre), onclick: () => { M.entre = true; desenhar(); } }, "Entre " + nomeF + " e " + junta(depois))) : null,
+      h("div", { class: "novas" }, nomes.map(n => h("button", { onclick: () => nova(n) }, "+ " + n)), h("form", { class: "junto", onsubmit: ev => { ev.preventDefault(); const v = ev.target.outra.value; if (!v.trim()) return; soltar(); nova(v); } }, h("input", { name: "outra", maxlength: 60, autocomplete: "off", placeholder: "Outra etapa", "aria-label": "Outra etapa" }), h("button", {}, "Adicionar"))));
+  const copia = v => { const r = v === "zero" ? [] : v === "modelo" ? FABRICA : F.etapasDe(db.ler("equip", v)); poe({ et: r, foco: r.length - 1 }, v === "zero" ? "Etapas apagadas." : "Etapas copiadas."); };
+  return [h("div", { class: "montar" },
+    h("div", { class: "cabm" }, h("button", { onclick: () => { soltar(); montando = null; desenhar(); } }, "Voltar"), h("input", { class: "nomeq", "aria-label": "Nome do equipamento", maxlength: 80, value: e.nome, onchange: ev => { const v = ev.target.value.trim(), ja = v && equipIgual(v); if (!v || (ja && ja.id !== e.id)) { ev.target.value = e.nome; return recado(v ? "Já existe um equipamento com esse nome." : "O equipamento precisa de um nome."); } guardar(() => db.gravar("equip", e.id, { nome: v })); } }),
+      h("div", { class: "acoesm" }, escolha("Usar etapas prontas", "", [["", "Usar etapas prontas"], ["zero", "Começar do zero"], ["modelo", "Modelo do desidratador"], ...equips().filter(k => k.id !== e.id && F.etapasDe(k).length).map(k => [k.id, "Iguais a " + k.nome])], v => v && copia(v)),
+        h("button", { class: "perigo", onclick: () => { montando = null; const n = limpo(e.nome.trim()); comVolta(() => db.listar("equip", k => limpo(k.nome.trim()) === n).forEach(k => db.gravar("equip", k.id, { apagado: true })), "Equipamento tirado. Os pedidos já criados continuam."); } }, "Tirar equipamento"))),
+    h("p", { class: "vazio" }, "Clique num balão e diga o que vem depois dele. Para juntar caminhos, arraste a bolinha até outro balão. Salva sozinho, para os próximos pedidos."),
+    h("div", { class: "rolax" }, quadroEt), painel)];
 }
 const clienteDe = c => limpo(((c.pai && db.ler("cartao", c.pai)) || c).cliente || "");
 // parte da ficha do cartão que mostra o pedido e os cartões juntos

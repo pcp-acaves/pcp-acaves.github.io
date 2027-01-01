@@ -157,16 +157,42 @@ function guardarPedido(db, id, sim) {
   }
 }
 
-// desenho do pedido: coluna = quantas etapas vêm antes; fileira = a mesma da etapa anterior (no meio, quando várias se juntam)
-function fluxo(db, pai) {
-  const et = etapasDoPedido(db, pai), pos = new Map(), cheia = new Set(); let nova = 0;
-  for (const k of et) {
-    const de = et.filter(a => k["d_" + a.id] === true && pos.has(a.id)).map(a => a.id), ps = de.map(i => pos.get(i)), col = ps.length ? Math.max(...ps.map(p => p.col)) + 1 : 0;
+// lugar de cada etapa no desenho, a partir de quem vem antes: coluna = quantas vêm antes; fileira = a mesma da anterior (no meio, quando várias se juntam)
+function lugares(js) {
+  const pos = [], cheia = new Set(); let nova = 0;
+  js.forEach((j, i) => {
+    const ps = j.filter(a => a < i).map(a => pos[a]), col = ps.length ? Math.max(...ps.map(p => p.col)) + 1 : 0;
     let fil = ps.length ? ps.map(p => p.fil).sort((a, b) => a - b)[Math.floor(ps.length / 2)] : nova++;
     while (cheia.has(col + "," + fil)) fil++;
-    cheia.add(col + "," + fil); nova = Math.max(nova, fil + 1); pos.set(k.id, { c: k, col, fil, de, estado: k.feito ? "pronta" : espera(db, k).length ? "espera" : "livre" });
-  }
-  return [...pos.values()];
+    cheia.add(col + "," + fil); nova = Math.max(nova, fil + 1); pos.push({ col, fil });
+  });
+  return pos;
+}
+function fluxo(db, pai) {
+  const et = etapasDoPedido(db, pai), js = et.map((k, i) => et.slice(0, i).flatMap((a, n) => k["d_" + a.id] === true ? [n] : [])), ps = lugares(js);
+  return et.map((k, i) => ({ c: k, ...ps[i], de: js[i].map(n => et[n].id), estado: k.feito ? "pronta" : espera(db, k).length ? "espera" : "livre" }));
+}
+/* montar as etapas do equipamento. Cada função devolve { et, foco } já em ordem, ou null se a ligação fecharia um círculo. */
+function emOrdem(et, foco) {
+  const fila = [], resta = et.map((_, i) => i);
+  while (resta.length) { const k = resta.findIndex(i => et[i].j.every(a => fila.includes(a))); if (k < 0) return null; fila.push(resta.splice(k, 1)[0]); }
+  const r = fila.map(i => ({ n: et[i].n, j: [...new Set(et[i].j.map(a => fila.indexOf(a)))].sort((a, b) => a - b) })), antes = r.map(() => new Set());
+  // ligação que já está garantida por outro caminho sai: Corte > Dobra > Solda dispensa Corte > Solda
+  r.forEach((x, i) => { x.j = x.j.filter(a => !x.j.some(b => b !== a && antes[b].has(a))); for (const a of x.j) { antes[i].add(a); antes[a].forEach(z => antes[i].add(z)); } });
+  return { et: r, foco: fila.indexOf(foco) };
+}
+const vemAntes = (et, a, b) => et[b].j.some(k => k === a || vemAntes(et, a, k));
+const ligarEtapas = (et, a, b) => a === b ? null : emOrdem(et.map((x, i) => i === b ? { ...x, j: [...x.j, a] } : x), b);
+const soltarEtapas = (et, a, b) => emOrdem(et.map((x, i) => i === b ? { ...x, j: x.j.filter(k => k !== a) } : x), b);
+// dep = -1 é o início. "entre": a nova entra no caminho, antes das que vinham depois de dep
+function etapaNova(et, dep, n, entre) {
+  const novo = et.length, r = et.map(x => !entre ? x : dep < 0 ? (x.j.length ? x : { ...x, j: [novo] }) : x.j.includes(dep) ? { ...x, j: x.j.map(k => k === dep ? novo : k) } : x);
+  return emOrdem([...r, { n, j: dep < 0 ? [] : [dep] }], novo);
+}
+// quem vinha depois da etapa tirada passa a vir depois de quem estava antes dela
+function tirarEtapa(et, i) {
+  const r = et.map(x => x.j.includes(i) ? { ...x, j: [...x.j.filter(k => k !== i), ...et[i].j] } : x).filter((_, k) => k !== i).map(x => ({ n: x.n, j: x.j.map(a => a > i ? a - 1 : a) })), a = et[i].j[0];
+  return emOrdem(r, a === undefined ? -1 : a > i ? a - 1 : a);
 }
 // em que parte da produção o pedido está: etapas liberadas que ainda não terminaram
 const ondeEsta = (db, pai) => fluxo(db, pai).filter(e => e.estado === "livre" && !dentroDe(db, e.c.id)).map(e => e.c.etapa);
@@ -323,5 +349,5 @@ function importar(db, j, eu) {
   for (const a of j.actions || []) if (a.type === "commentCard" && a.data && a.data.card && C[a.data.card.id]) { notas++; db.gravar("nota", novo(), { cartao: C[a.data.card.id], texto: t(((a.memberCreator && a.memberCreator.fullName) || "Alguém") + ": " + a.data.text), autor: eu, ordem: -new Date(a.date).getTime() }); }
   return { quadro: q, listas: Object.keys(L).length, cartoes: n, notas };
 }
-globalThis.Funcoes = { iso, deIso, somaDias, copiarCartao, copiarLista, copiarQuadro, moverTodos, ordenar, proxima, concluir, automatizar, aplicar, indicadores, csv, importar, historico, voltar, alvo, espelhar, separador, extras, ultima, agenda, instante, atrasado, temAviso, lembrar, diasNaLista, desfazer, blocos, etapasDe, criarPedido, etapasDoPedido, espera, dentroDe, juntar, fluxo, ondeEsta, cancelado, cancelarPedido, excluir, trazer };
+globalThis.Funcoes = { iso, deIso, somaDias, copiarCartao, copiarLista, copiarQuadro, moverTodos, ordenar, proxima, concluir, automatizar, aplicar, indicadores, csv, importar, historico, voltar, alvo, espelhar, separador, extras, ultima, agenda, instante, atrasado, temAviso, lembrar, diasNaLista, desfazer, blocos, etapasDe, criarPedido, etapasDoPedido, espera, dentroDe, juntar, fluxo, lugares, vemAntes, ligarEtapas, soltarEtapas, etapaNova, tirarEtapa, ondeEsta, cancelado, cancelarPedido, excluir, trazer };
 })();

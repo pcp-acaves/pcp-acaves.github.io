@@ -79,4 +79,5 @@
 #ficha .cab:has(>textarea+.perigo){flex-wrap:wrap;justify-content:flex-end}#ficha .cab:has(>textarea+.perigo) textarea{order:1;flex:1 0 100%}[data-visual^=pg-] .barra{padding:10px 14px 4px}[data-visual^=pg-] .linha{padding:6px 14px 12px}[data-visual^=pg-] .via{flex-basis:82vw}[data-visual^=pg-] .visao{margin:4px 0 0;border-radius:0}[data-visual^=pg-] button{min-height:42px}[data-visual^=pg-] #recado{bottom:76px;width:max-content}[data-visual^=pg-] .inicio{padding:18px 14px}
 @keyframes entra{from{transform:translateY(60px);opacity:0}}}
 [data-mov=nao] :is(*,*::before){animation:none!important;transition:none!important}
+[data-visual^=pg-] body:has(.montar) #recado{bottom:auto;top:12px}
 @media print{#lado,#rodape{display:none!important}[data-visual^=pg-] body{display:block}}
