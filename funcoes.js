@@ -18,7 +18,7 @@ const campos = (o, fora) => Object.fromEntries(Object.entries(o).filter(([k, v])
 
 function copiarCartao(db, id, extra = {}, ordem) {
   const c = db.ler("cartao", id), n = novo(), mapa = {};
-  const f = { ...campos(c, ["arquivado", "apagado", "modelo", "pai", "etapa", "pedido", "junto", ...Object.keys(c).filter(k => k.startsWith("d_"))]), ...extra };
+  const f = { ...campos(c, ["arquivado", "apagado", "modelo", "pai", "etapa", "np", "veio", "maq", "cancelado", "pedido", "junto", ...Object.keys(c).filter(k => k.startsWith("d_"))]), ...extra };
   if (ordem !== undefined) f.ordem = ordem;
   db.gravar("cartao", n, f);
   for (const k of db.listar("checklist", x => x.cartao === id)) db.gravar("checklist", mapa[k.id] = novo(), { ...campos(k, []), cartao: n });
@@ -65,8 +65,12 @@ function proxima(data, repete, hoje = iso(new Date())) {
 }
 function concluir(db, id, sim) {
   const c = db.ler("cartao", id);
+  if (c.pedido) {   // o pedido fecha pelas etapas: não conclui com etapa aberta, e reabrir volta para a última etapa
+    const et = etapasDoPedido(db, id); if (sim && et.some(k => !k.feito)) return null;
+    if (!sim && c.feito && et.length) return concluir(db, et[et.length - 1].id, false);
+  }
   db.gravar("cartao", id, { feito: sim, feitoEm: sim ? Date.now() : null });
-  andar(db, id, sim);
+  if (c.pedido) guardarPedido(db, id, sim); else andar(db, id, sim);
   if (!sim || !c.repete || !c.prazo) return null;
   const p = proxima(c.prazo, c.repete), dif = c.inicio ? Math.round((deIso(c.prazo) - deIso(c.inicio)) / 864e5) : null;
   const n = copiarCartao(db, id, { feito: false, feitoEm: null, prazo: p, inicio: dif === null ? null : somaDias(p, -dif), criado: Date.now() });
@@ -82,14 +86,27 @@ function listaPorNome(db, q, nome) {
   const ls = db.listar("lista", l => l.quadro === q && !l.arquivado), a = ls.find(l => chave(l.nome) === chave(nome)); if (a) return a.id;
   const n = novo(); db.posicionar("lista", n, ls, ls.length, { quadro: q, nome }); return n;
 }
-function criarPedido(db, q, equip, cliente, prazo = null) {
+const PRONTOS = "Concluídos";
+function criarPedido(db, q, equip, cliente, prazo = null, num = 0) {
   const e = db.ler("equip", equip), et = etapasDe(e); if (!et.length || !cliente) return null;
+  const maq = e.nome + (num ? " nº " + num : "");
   const poe = (lista, o) => { const id = novo(), d = vivos(db, lista); db.posicionar("cartao", id, d, d.length, { lista, quadro: q, criado: Date.now(), ...o }); return id; };
-  const pai = poe(listaPorNome(db, q, "Pedidos"), { titulo: cliente + ", " + e.nome, pedido: true, prazo }), ids = [];
-  et.forEach((x, i) => ids.push(poe(listaPorNome(db, q, x.n), { titulo: x.n + ": " + cliente + ", " + e.nome, etapa: x.n, np: i, pai, ...Object.fromEntries(x.j.map(k => ["d_" + ids[k], true])) })));
+  const pai = poe(listaPorNome(db, q, "Pedidos"), { titulo: cliente + ", " + maq, pedido: true, prazo, maq: equip }), ids = [];
+  et.forEach((x, i) => ids.push(poe(listaPorNome(db, q, x.n), { titulo: x.n + ": " + cliente + ", " + maq, etapa: x.n, np: i, pai, ...Object.fromEntries(x.j.map(k => ["d_" + ids[k], true])) })));
+  listaPorNome(db, q, PRONTOS);
   return { pai, etapas: ids };
 }
 const etapasDoPedido = (db, pai) => db.listar("cartao", c => c.pai === pai && !c.arquivado).sort((a, b) => (a.np || 0) - (b.np || 0));
+// cancelar guarda o pedido e as etapas dele fora das listas; reativar devolve tudo como estava
+const cancelado = c => !!(c && c.cancelado && c.arquivado && !c.apagado);
+function cancelarPedido(db, id, sim) {
+  const p = db.ler("cartao", id); if (!p || !p.pedido || p.apagado || cancelado(p) === sim) return false;
+  const meus = [p, ...db.listar("cartao", c => c.pai === id && (sim ? !c.arquivado : c.cancelado))], ids = new Set(meus.map(c => c.id));
+  // cartão de outro pedido que estava junto aqui volta para a lista dele
+  if (sim) for (const k of db.listar("cartao", c => c.junto && ids.has(c.junto) && !ids.has(c.id))) db.gravar("cartao", k.id, { junto: null });
+  for (const c of meus) db.gravar("cartao", c.id, { arquivado: sim, cancelado: sim ? Date.now() : null });
+  return true;
+}
 const vale = c => c && !c.apagado && !c.arquivado;
 const espera = (db, c) => Object.keys(c).filter(k => k.startsWith("d_") && c[k] === true).map(k => db.ler("cartao", k.slice(2))).filter(d => vale(d) && !d.feito && !contem(db, c.id, d));   // o que já está junto no próprio cartão não segura ninguém
 function contem(db, em, d) { const v = new Set(); while (d && d.junto && !v.has(d.id)) { v.add(d.id); if (d.junto === em) return true; d = db.ler("cartao", d.junto); } return false; }
@@ -108,8 +125,33 @@ function andar(db, id, sim) {
     for (const em of fila) for (const k of db.listar("cartao", k => k.junto === em && !k.arquivado)) if (!v.has(k.id)) { v.add(k.id); fila.push(k.id); pais.add(k.pai); if (!k.feito) db.gravar("cartao", k.id, { feito: true, feitoEm: Date.now() }); }
     const n = c.pai && db.listar("cartao", k => k.pai === c.pai && k["d_" + id] === true && !k.arquivado && !k.feito)[0]; if (n && !c.junto) juntar(db, id, n.id);
   } else if (c.pai && c.junto) db.gravar("cartao", id, { junto: null });
-  for (const pai of pais) { const p = pai && db.ler("cartao", pai); if (!vale(p)) continue; const todas = etapasDoPedido(db, pai).every(k => k.feito); if (!!p.feito !== todas) db.gravar("cartao", pai, { feito: todas, feitoEm: todas ? Date.now() : null }); }
+  for (const pai of pais) { const p = pai && db.ler("cartao", pai); if (!vale(p)) continue; const todas = etapasDoPedido(db, pai).every(k => k.feito); if (!!p.feito !== todas) { db.gravar("cartao", pai, { feito: todas, feitoEm: todas ? Date.now() : null }); guardarPedido(db, pai, todas); } }
 }
+// pedido pronto: sai de todas as listas e fica um cartão só em "Concluídos"; reaberto, volta para onde estava
+function guardarPedido(db, id, sim) {
+  const p = db.ler("cartao", id), et = etapasDoPedido(db, id), vai = (lista, extra) => { const d = vivos(db, lista); db.posicionar("cartao", id, d, 0, { lista, ...extra }); };
+  if (sim) {
+    const l = listaPorNome(db, p.quadro, PRONTOS); if (p.lista !== l) vai(l, { veio: p.lista });
+    for (const k of et) if (!dentroDe(db, k.id)) juntar(db, k.id, id);
+  } else {
+    for (const k of et) if (k.junto === id) db.gravar("cartao", k.id, { junto: null });
+    const l = p.veio && db.ler("lista", p.veio); if (l && !l.apagado && !l.arquivado) vai(l.id, { veio: null });
+  }
+}
+
+// desenho do pedido: coluna = quantas etapas vêm antes; fileira = a mesma da etapa anterior (no meio, quando várias se juntam)
+function fluxo(db, pai) {
+  const et = etapasDoPedido(db, pai), pos = new Map(), cheia = new Set(); let nova = 0;
+  for (const k of et) {
+    const de = et.filter(a => k["d_" + a.id] === true && pos.has(a.id)).map(a => a.id), ps = de.map(i => pos.get(i)), col = ps.length ? Math.max(...ps.map(p => p.col)) + 1 : 0;
+    let fil = ps.length ? ps.map(p => p.fil).sort((a, b) => a - b)[Math.floor(ps.length / 2)] : nova++;
+    while (cheia.has(col + "," + fil)) fil++;
+    cheia.add(col + "," + fil); nova = Math.max(nova, fil + 1); pos.set(k.id, { c: k, col, fil, de, estado: k.feito ? "pronta" : espera(db, k).length ? "espera" : "livre" });
+  }
+  return [...pos.values()];
+}
+// em que parte da produção o pedido está: etapas liberadas que ainda não terminaram
+const ondeEsta = (db, pai) => fluxo(db, pai).filter(e => e.estado === "livre" && !dentroDe(db, e.c.id)).map(e => e.c.etapa);
 
 /* automações: rodam no aparelho de quem fez a ação. Uma regra não roda duas vezes na mesma ação, então não entram em círculo. */
 function automatizar(db, evento, id, alvo = null, usadas = new Set(), feitas = []) {
@@ -130,7 +172,7 @@ function passo(db, faz, v, id, usadas, feitas) {
   if (!db.ler("cartao", id)) return false;
   const g = o => db.gravar("cartao", id, o), segue = (e, a) => automatizar(db, e, id, a, usadas, feitas);
   if (faz === "mover") { const l = db.ler("lista", v); if (!l || l.arquivado || db.ler("cartao", id).lista === v) return false; const d = vivos(db, v); db.posicionar("cartao", id, d, d.length, { lista: v, quadro: l.quadro }); segue("entra", v); }
-  else if (faz === "concluir") { if (db.ler("cartao", id).feito) return false; concluir(db, id, true); segue("concluido"); }
+  else if (faz === "concluir") { if (db.ler("cartao", id).feito) return false; concluir(db, id, true); if (!db.ler("cartao", id).feito) return false; segue("concluido"); }
   else if (faz === "etiqueta") { if (db.ler("cartao", id)["e_" + v]) return false; g({ ["e_" + v]: true }); segue("etiqueta", v); }
   else if (faz === "pessoa") g({ ["r_" + v]: true });
   else if (faz === "prazo") g({ prazo: somaDias(iso(new Date()), Number(v) || 0) });
@@ -194,7 +236,7 @@ const blocos = t => String(t || "").split("\n").map(l => { const m = /^(#{1,3} |
 /* histórico: recebe tudo que foi gravado numa ação e devolve, em texto, o que mudou, com o valor de antes para poder desfazer */
 const TIPOS = { quadro: "o quadro", lista: "a lista", cartao: "o cartão", item: "o item", nota: "o comentário", checklist: "a checklist", anexo: "o anexo", campo: "o campo", etiqueta: "a etiqueta", regra: "a automação", equip: "o equipamento" };
 const NOMES = { titulo: "o título", nome: "o nome", prazo: "o prazo", inicio: "o começo", capa: "a capa", repete: "a repetição", limite: "o limite de cartões", local: "o local", etapa: "o nome da etapa", hora: "a hora", parado: "o aviso de cartão parado", pessoa: "o responsável", cor: "a cor" };
-const MUDO = /^(ordem|etapas|desde|ult|mais|espelho|feitoEm|criado|quadro|cartao|checklist|autor|editado|opcoes|tipo|visto|url|[dsfxz]_.*)$/;
+const MUDO = /^(veio|np|maq|ordem|etapas|desde|ult|mais|espelho|feitoEm|criado|quadro|cartao|checklist|autor|editado|opcoes|tipo|visto|url|[dsfxz]_.*)$/;
 const curto = v => { const t = String(v); return t.length > 80 ? t.slice(0, 80) + "..." : t; };
 function historico(db, reg) {
   const m = new Map();
@@ -212,6 +254,7 @@ function historico(db, reg) {
       const de = antes[c]; if (MUDO.test(c) || (de || "") === (v || "")) continue;
       const p = c.slice(0, 2), a = c.slice(2), daqui = tipo === "cartao" ? "" : " d" + eu;
       if (c === "foto") { poe(v ? "pôs uma foto na frente do cartão" : "tirou a foto da frente do cartão"); continue; }
+      if (c === "cancelado") { poe(v ? "cancelou" : "reativou", c, de); continue; }
       if (c === "junto") { poe(v ? 'juntou em "' + curto(nome("cartao", v)) + '"' : "separou do outro cartão", c, de); continue; }
       if (c === "avisa" || c === "fig" || c === "fundo" || c === "cor" && tipo === "lista") { poe("mudou " + { avisa: "o lembrete", fig: "as figurinhas", fundo: "o fundo do quadro", cor: "a cor da lista" }[c] + (tipo === "lista" ? ' "' + curto(o.nome) + '"' : ""), c === "fundo" ? undefined : c, de); continue; }
       poe(c === "apagado" ? (v ? "tirou " : "trouxe de volta ") + eu : c === "arquivado" ? (v ? "arquivou " : "restaurou ") + eu : c === "feito" ? tipo === "item" ? (v ? "marcou " : "desmarcou ") + eu : v ? "concluiu" : "reabriu"
@@ -260,5 +303,5 @@ function importar(db, j, eu) {
   for (const a of j.actions || []) if (a.type === "commentCard" && a.data && a.data.card && C[a.data.card.id]) { notas++; db.gravar("nota", novo(), { cartao: C[a.data.card.id], texto: t(((a.memberCreator && a.memberCreator.fullName) || "Alguém") + ": " + a.data.text), autor: eu, ordem: -new Date(a.date).getTime() }); }
   return { quadro: q, listas: Object.keys(L).length, cartoes: n, notas };
 }
-globalThis.Funcoes = { iso, deIso, somaDias, copiarCartao, copiarLista, copiarQuadro, moverTodos, ordenar, proxima, concluir, automatizar, aplicar, indicadores, csv, importar, historico, voltar, alvo, espelhar, separador, extras, ultima, agenda, instante, atrasado, temAviso, lembrar, diasNaLista, desfazer, blocos, etapasDe, criarPedido, etapasDoPedido, espera, dentroDe, juntar };
+globalThis.Funcoes = { iso, deIso, somaDias, copiarCartao, copiarLista, copiarQuadro, moverTodos, ordenar, proxima, concluir, automatizar, aplicar, indicadores, csv, importar, historico, voltar, alvo, espelhar, separador, extras, ultima, agenda, instante, atrasado, temAviso, lembrar, diasNaLista, desfazer, blocos, etapasDe, criarPedido, etapasDoPedido, espera, dentroDe, juntar, fluxo, ondeEsta, cancelado, cancelarPedido };
 })();

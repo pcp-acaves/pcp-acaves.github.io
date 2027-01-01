@@ -2,7 +2,7 @@
 "use strict";
 const { Base, novoId } = Nucleo, { Demo, Drive, SemLogin, ler, por } = Nuvem, CFG = window.TRILHO_CONFIG, F = Funcoes;
 const QS = new URLSearchParams(location.search), DEMO = QS.has("demo") || !CFG.CLIENT_ID || !CFG.PASTA;
-const PEDIDOS = DEMO;   // pedidos por cliente: por enquanto só na demonstração; para ligar no programa, trocar por true
+const PEDIDOS = true;   // pedidos por cliente ligados no programa em 01/01/2027
 const $ = s => document.querySelector(s);
 const CORES = { brasa: ["#c8101a", "Urgente"], musgo: ["#1c7a3a", "Cliente"], lago: ["#1358a8", "Projeto"], ameixa: ["#6f2f9c", "Compra"], terra: ["#9a5200", "Fábrica"], pedra: ["#5a5a5a", "Esperando"] };
 // Cria elemento; texto entra sempre como texto, nunca como HTML
@@ -87,12 +87,12 @@ function lerEndereco() {
   const p = new URLSearchParams(location.hash.slice(1)), q = p.get("q"), c = p.get("c");
   if (q !== quadro || !$("#topo").childNodes.length) { quadro = q; busca = ""; dePessoa = ""; filtro = { etiqueta: "", prazo: "" }; tudoNaTabela = false; }
   sel.clear(); selecionando = false;
-  visao = VISOES[p.get("v")] ? p.get("v") : "quadro"; novaEm = null; histMax = 100;
+  visao = VISOES[p.get("v")] ? p.get("v") : temPedidos(q) ? "clientes" : "quadro"; if (DE_PEDIDO.includes(visao) && !temPedidos(q)) visao = "quadro"; novaEm = null; histMax = 100;
   ficha = c && db.ler("cartao", c) ? { tipo: "cartao", id: c } : null; topo(); desenhar();
 }
 function topo() {
   $("#topo").replaceChildren(h("button", { class: "marca", onclick: () => irPara(""), title: "Ver todos os quadros" }, "PCP AC AVES"),
-    ...(quadro ? [h("input", { type: "search", placeholder: "Buscar cartão", "aria-label": "Buscar cartão", value: busca, oninput: e => { busca = e.target.value; desenhar(); } })] : [h("span", { style: "margin-left:auto" })]),
+    ...(quadro ? [h("input", { type: "search", placeholder: DE_PEDIDO.includes(visao) ? "Buscar cliente" : "Buscar cartão", "aria-label": "Buscar", value: busca, oninput: e => { busca = e.target.value; desenhar(); } })] : [h("span", { style: "margin-left:auto" })]),
     h("button", { class: "tb", id: "btAvisos", onclick: verAvisos }, "Avisos"), h("button", { class: "tb", onclick: () => { ficha = { tipo: "visual" }; telaFicha(); } }, "Visual"), h("span", { class: "eu" }, nomeDe(eu)));
 }
 function desenhar() {
@@ -140,8 +140,8 @@ function passa(c) {
 function telaQuadro(q) {
   if (visao !== "quadro") {
     const a = $(".visao"), y = a && a.dataset.v === visao ? a.scrollTop : 0, r = a && a.querySelector(".rolax"), x = r ? r.scrollLeft : 0;
-    const corpo = h("div", { class: "visao", "data-v": visao }, { tabela: visaoTabela, calendario: visaoCalendario, tempo: visaoTempo, painel: visaoPainel, locais: visaoLocais, regras: visaoRegras, historico: visaoHistorico }[visao]());
-    $("#tela").replaceChildren(h("div", { class: "barra" }, h("h1", {}, q.nome), ...(["painel", "regras", "historico"].includes(visao) ? [] : filtros()), h("button", { onclick: () => { ficha = { tipo: "quadro" }; telaFicha(); } }, "Ajustes")), abas(), corpo);
+    const corpo = h("div", { class: "visao", "data-v": visao }, { tabela: visaoTabela, calendario: visaoCalendario, tempo: visaoTempo, clientes: visaoClientes, status: visaoStatus, painel: visaoPainel, locais: visaoLocais, regras: visaoRegras, historico: visaoHistorico }[visao]());
+    $("#tela").replaceChildren(h("div", { class: "barra" }, h("h1", {}, q.nome), ...(["painel", "regras", "historico", ...DE_PEDIDO].includes(visao) ? [] : filtros()), DE_PEDIDO.includes(visao) && h("button", { class: "cheio", onclick: () => { ficha = { tipo: "pedido" }; telaFicha(); } }, "Novo pedido"), h("button", { onclick: () => { ficha = { tipo: "quadro" }; telaFicha(); } }, "Ajustes")), abas(), corpo);
     corpo.scrollTop = y; const n = corpo.querySelector(".rolax"); if (n) n.scrollLeft = x; return;
   }
   const nc = $("#novoCartao"), rasc = nc && novaEm ? { v: nc.value, a: nc.selectionStart, b: nc.selectionEnd, foco: document.activeElement === nc } : null;
@@ -194,7 +194,7 @@ function peca(c0) {
   return h("div", { class: "cartao" + (c.feito ? " feito" : "") + marca, style: (ct ? "--ct:" + ct + ";" : "") + (frac !== null ? "--p:" + frac : "") || null, ...base },
     FOTO.test(c.foto || "") ? h("img", { class: "foto", src: c.foto, alt: "", draggable: "false" }) : c.capa && CORES[c.capa] ? h("div", { class: "capa", cor: CORES[c.capa][0] }) : null, tags.length ? h("div", { class: "tags" }, tags.map(t => h("span", { class: "tag", cor: t.cor }, t.nome))) : null,
     h("div", { class: "nome" }, nomeCartao(c)), c.fig ? h("div", { class: "figs" }, c.fig) : null,
-    falta.length ? h("div", { class: "etapa" }, "Esperando " + falta.map(k => k.etapa || nomeCartao(k)).join(", ")) : dep && !c.feito ? h("div", { class: "etapa livre" }, "Liberado para começar") : null, dentro.length ? h("div", { class: "etapa" }, "Junto aqui: " + dentro.map(k => k.etapa && k.pai === c.pai ? k.etapa : nomeCartao(k)).join(", ")) : null,
+    falta.length ? h("div", { class: "etapa" }, "Esperando " + falta.map(k => k.etapa || nomeCartao(k)).join(", ")) : dep && !c.feito ? h("div", { class: "etapa livre" }, "Liberado para começar") : null, dentro.length && !c.pedido ? h("div", { class: "etapa" }, "Junto aqui: " + dentro.map(k => k.etapa && k.pai === c.pai ? k.etapa : nomeCartao(k)).join(", ")) : null,
     c.prazo || its.length || notas || gente.length || votos || anexos || c.modelo || c.esp || parado || ets.length || entrega ? h("div", { class: "pe" }, c.prazo ? h("span", { class: at ? "atrasado" : "" }, (at ? "Atrasado " : "Prazo ") + dia(c.prazo) + (c.hora ? " " + c.hora : "")) : null, ets.length ? h("span", {}, prontas + " de " + ets.length + " etapas prontas") : null, entrega && !c.feito ? h("span", {}, "Entrega " + dia(entrega)) : null, parado ? h("span", { class: "parado" }, dias + " dias nesta lista") : null, its.length ? h("span", {}, "✓ " + its.filter(i => i.feito).length + "/" + its.length) : null, notas ? h("span", {}, notas + (notas > 1 ? " comentários" : " comentário")) : null, anexos ? h("span", {}, anexos + (anexos > 1 ? " anexos" : " anexo")) : null, votos ? h("span", {}, votos + (votos > 1 ? " votos" : " voto")) : null, c.modelo ? h("span", {}, "Modelo") : null, c.esp ? h("span", {}, "Espelho de " + ((db.ler("quadro", c.quadro) || {}).nome || "outro quadro")) : null, h("span", { class: "gente" }, gente.map(p => h("span", { class: "ini", title: nomeDe(p) }, iniciais(nomeDe(p)))))) : null,
     frac !== null ? h("i", { class: "med", "aria-hidden": "true" }) : null);
 }
@@ -220,7 +220,8 @@ function mudarLista(id, lista, i) {
   db.posicionar("cartao", id, d, i === undefined ? d.length : i, { lista, quadro: q });
   if (antes !== lista) { auto("entra", id, lista); }
 }
-function marcarFeito(id, sim) { const falta = sim ? F.espera(db, db.ler("cartao", id)) : [], n = F.concluir(db, id, sim); if (sim) auto("concluido", id); if (n) recado("Próxima repetição criada para " + dia(db.ler("cartao", n).prazo) + "."); else if (falta.length) setTimeout(() => recado("Concluído, mas ainda faltava: " + falta.map(k => k.etapa || nomeCartao(k)).join(", ") + "."), 0); }
+function marcarFeito(id, sim) { const ab = sim && (db.ler("cartao", id) || {}).pedido ? F.etapasDoPedido(db, id).filter(k => !k.feito) : []; if (ab.length) return setTimeout(() => { desenhar(); telaFicha(); recado("Este pedido ainda tem etapa aberta: " + ab.map(k => k.etapa).join(", ") + "."); }, 0);
+  const falta = sim ? F.espera(db, db.ler("cartao", id)) : [], n = F.concluir(db, id, sim); if (sim) auto("concluido", id); if (n) recado("Próxima repetição criada para " + dia(db.ler("cartao", n).prazo) + "."); else if (falta.length) setTimeout(() => recado("Concluído, mas ainda faltava: " + falta.map(k => k.etapa || nomeCartao(k)).join(", ") + "."), 0); }
 // texto formatado: negrito, inclinado, riscado, listas e títulos
 const rico = t => h("div", { class: "rico" }, F.blocos(t).map(b => h("div", { class: "b" + b.tipo }, b.tipo === "li" ? "• " : b.tipo === "n" ? b.marca + " " : null, b.partes.length ? b.partes.map(p => p.url ? h("a", { href: p.url, target: "_blank", rel: "noopener noreferrer" }, p.t) : p.b ? h("strong", {}, p.t) : p.i ? h("em", {}, p.t) : p.s ? h("s", {}, p.t) : p.t) : h("br"))));
 function formatar(a, b = a) {   // põe a marca em volta da seleção, ou no começo da linha quando b é null
@@ -346,9 +347,10 @@ function fichaQuadro(q, x) {
 }
 
 /* ---------- visões do quadro ---------- */
-const VISOES = { quadro: "Quadro", tabela: "Tabela", calendario: "Calendário", tempo: "Linha do tempo", painel: "Painel", locais: "Locais", regras: "Automações", historico: "Histórico" };
-const endereco = v => "q=" + quadro + (v && v !== "quadro" ? "&v=" + v : "");
-const abas = () => h("nav", { class: "visoes", "aria-label": "Visões do quadro" }, Object.entries(VISOES).map(([k, t]) => h("button", { "aria-current": visao === k ? "page" : null, onclick: () => { location.hash = endereco(k); } }, t)));
+const VISOES = { clientes: "Clientes", status: "Status", quadro: "Quadro", tabela: "Tabela", calendario: "Calendário", tempo: "Linha do tempo", painel: "Painel", locais: "Locais", regras: "Automações", historico: "Histórico" };
+const DE_PEDIDO = ["clientes", "status"], temPedidos = q => PEDIDOS && (db.listar("equip", e => e.quadro === q).length > 0 || db.listar("cartao", c => c.quadro === q && c.pedido && (!c.arquivado || F.cancelado(c))).length > 0);
+const endereco = v => "q=" + quadro + (v && (v !== "quadro" || temPedidos(quadro)) ? "&v=" + v : "");
+const abas = () => h("nav", { class: "visoes", "aria-label": "Visões do quadro" }, Object.entries(VISOES).filter(([k]) => temPedidos(quadro) || !DE_PEDIDO.includes(k)).map(([k, t]) => h("button", { "aria-current": visao === k ? "page" : null, onclick: () => { location.hash = endereco(k); } }, t)));
 const TODOS = ["tabela", "calendario", "tempo"], emTodos = () => tudoNaTabela && TODOS.includes(visao);
 const doQuadro = () => {
   const ls = new Map((emTodos() ? db.listar("lista", l => !l.arquivado && db.ler("quadro", l.quadro) && !db.ler("quadro", l.quadro).arquivado) : listas()).map((l, i) => [l.id, { ...l, i }])), ja = new Set();
@@ -484,15 +486,61 @@ function verAvisos() { ficha = { tipo: "avisos" }; guardar(() => db.gravar("pess
 const juntosEm = id => db.listar("cartao", k => k.junto === id && !k.arquivado && F.dentroDe(db, k.id)).sort((a, b) => (a.np || 0) - (b.np || 0));
 
 /* ---------- pedidos e equipamentos ---------- */
-const FABRICA = [{ n: "Corte", j: [] }, { n: "Dobra", j: [] }, { n: "Torno", j: [] }, { n: "Montagem 1", j: [0, 1, 2] }, { n: "Montagem 2", j: [3] }, { n: "Montagem 3", j: [4] }, { n: "Pintura", j: [5] }, { n: "Expedição", j: [6] }];
-let pedidoNovo = {};
+// fluxo desenhado em 31/12/2026: a montagem final espera a montagem inicial, o torno e o almoxarifado
+const FABRICA = [{ n: "Corte", j: [] }, { n: "Dobra", j: [0] }, { n: "Montagem inicial", j: [1] }, { n: "Torno", j: [] }, { n: "Almoxarifado", j: [] }, { n: "Montagem final", j: [2, 3, 4] }, { n: "Pintura", j: [5] }, { n: "Expedição", j: [6] }];
+let pedidoNovo = {}, clienteSel = "";
+// clientes do quadro, com os pedidos de cada um; quem entrega antes vem primeiro
+function clientesDoQuadro() {
+  const m = new Map(), b = limpo(busca.trim());
+  for (const p of db.listar("cartao", c => c.quadro === quadro && c.pedido && (!c.arquivado || F.cancelado(c)))) {
+    const nome = p.cliente || p.titulo, k = limpo(nome); if (b && !limpo(nome + " " + p.titulo).includes(b)) continue;
+    if (!m.has(k)) m.set(k, { k, nome, ps: [], fora: [] }); if (p.arquivado) { m.get(k).fora.push(p); continue; } const et = F.etapasDoPedido(db, p.id); m.get(k).ps.push({ p, total: et.length, prontas: et.filter(e => e.feito).length });
+  }
+  const quando = c => c.ps.filter(x => !x.p.feito && x.p.prazo).map(x => x.p.prazo).sort()[0] || "9999";
+  return [...m.values()].map(c => ({ ...c, feito: c.ps.length > 0 && c.ps.every(x => x.p.feito) })).sort((a, b) => quando(a).localeCompare(quando(b)) || a.nome.localeCompare(b.nome));
+}
+const maquina = p => p.cliente && p.titulo.startsWith(p.cliente + ", ") ? p.titulo.slice(p.cliente.length + 2) : p.titulo;
+const entregaTxt = p => p.feito ? "Concluído" + (p.feitoEm ? " em " + dia(F.iso(new Date(p.feitoEm))) : "") : p.prazo ? (atrasado(p) ? "Atrasado, era " : "Entrega ") + dia(p.prazo) : "Sem data de entrega";
+const semCliente = () => [h("p", { class: "vazio" }, busca.trim() ? "Nenhum cliente com esse nome." : "Nenhum pedido ainda. Clique em Novo pedido para criar o primeiro.")];
+function visaoClientes() {
+  const cs = clientesDoQuadro(), abertos = cs.filter(c => !c.feito && c.ps.length), prontos = cs.filter(c => c.feito), fora = cs.filter(c => !c.ps.length), estreito = innerWidth < 760; if (!cs.length) return semCliente();
+  const escolhido = cs.find(c => c.k === clienteSel), at = escolhido || (estreito ? null : abertos[0] || prontos[0] || fora[0]);
+  const linha = c => h("button", { class: "cli", "aria-current": at === c ? "true" : null, onclick: () => { clienteSel = c.k; desenhar(); } }, h("strong", {}, c.nome), c.ps.map(({ p, total, prontas }) => h("small", { class: atrasado(p) ? "atrasado" : "" }, p.feito ? "Concluído" : prontas + " de " + total + " etapas, " + (p.prazo ? (atrasado(p) ? "atrasado" : "entrega " + dia(p.prazo)) : "sem data"))), c.ps.length ? null : h("small", {}, "Cancelado"));
+  const lista = h("div", { class: "clis" }, abertos.map(linha), prontos.length ? h("details", { open: at && at.feito ? true : null }, h("summary", {}, "Concluídos (" + prontos.length + ")"), prontos.map(linha)) : null, fora.length ? h("details", { open: at && !at.ps.length ? true : null }, h("summary", {}, "Cancelados (" + fora.length + ")"), fora.map(linha)) : null);
+  const mapa = at && h("div", { class: "mapa" }, estreito ? h("button", { class: "volta", onclick: () => { clienteSel = ""; desenhar(); } }, "Todos os clientes") : null, h("h2", {}, at.nome),
+    at.ps.map(({ p, total, prontas }) => h("section", {}, h("div", { class: "cabm" }, h("span", {}, h("strong", {}, maquina(p)), h("small", { class: atrasado(p) ? "atrasado" : "" }, entregaTxt(p) + (p.feito ? "" : ", " + prontas + " de " + total + " etapas prontas"))), h("div", { class: "acoesm" }, h("button", { onclick: () => abrir(p.id) }, "Abrir pedido"), p.feito ? null : h("button", { "aria-label": "Cancelar " + maquina(p) + " de " + at.nome, onclick: () => comVolta(() => F.cancelarPedido(db, p.id, true), maquina(p) + " de " + at.nome + " cancelado.") }, "Cancelar"))), desenhoFluxo(p.id, estreito))),
+    at.fora.length ? h("section", {}, h("h3", {}, "Cancelados"), at.fora.map(p => h("div", { class: "cabm" }, h("span", {}, h("strong", {}, maquina(p)), h("small", {}, "Cancelado em " + dia(F.iso(new Date(p.cancelado))))), h("button", { onclick: () => comVolta(() => F.cancelarPedido(db, p.id, false), maquina(p) + " de " + at.nome + " voltou para a produção.") }, "Reativar")))) : null);
+  return [h("div", { class: "clientes" }, estreito && at ? null : lista, mapa)];
+}
+function desenhoFluxo(pai, deitado) {   // no celular o desenho desce, em vez de ir para o lado
+  const es = F.fluxo(db, pai); if (!es.length) return h("p", { class: "vazio" }, "Este pedido está sem etapas.");
+  const cols = Math.max(...es.map(e => e.col)) + 1, fils = Math.max(...es.map(e => e.fil)) + 1, area = deitado ? innerWidth - 30 : innerWidth - 400;
+  const px = deitado ? Math.max(104, Math.min(170, area / fils)) : Math.max(142, Math.min(210, area / cols)), W = px - (deitado ? 10 : 30), H = deitado ? 86 : 82, py = H + (deitado ? 28 : 26);
+  const xy = e => deitado ? [e.fil * px, e.col * py] : [e.col * px, e.fil * py], larg = (deitado ? fils : cols) * px, alt = (deitado ? cols : fils) * py, por = new Map(es.map(e => [e.c.id, e])), NS = "http://www.w3.org/2000/svg", svg = document.createElementNS(NS, "svg");
+  svg.setAttribute("width", larg); svg.setAttribute("height", alt); svg.setAttribute("aria-hidden", "true");
+  for (const e of es) for (const d of e.de) {
+    const a = por.get(d), [ax, ay] = xy(a), [bx, by] = xy(e), l = document.createElementNS(NS, "path"), p = deitado ? [ax + W / 2, ay + H, bx + W / 2, by] : [ax + W, ay + H / 2, bx, by + H / 2], m = deitado ? Math.max(p[3] - 14, p[1] + 6) : Math.max(p[2] - 15, p[0] + 6);
+    // a linha segue reta e só muda de fileira junto da etapa em que entra, para não passar por cima de outra
+    l.setAttribute("d", deitado ? `M${p[0]} ${p[1]}V${m}H${p[2]}V${p[3]}` : `M${p[0]} ${p[1]}H${m}V${p[3]}H${p[2]}`); if (a.estado === "pronta") l.setAttribute("class", "ok"); svg.append(l);
+  }
+  const T = { pronta: "Pronto", livre: "Liberado", espera: "Esperando" };
+  return h("div", { class: "rolax" }, h("div", { class: "fluxo", style: `width:${larg}px;height:${alt}px` }, svg, es.map(e => { const [x, y] = xy(e), quem = marcados(e.c, "r_").map(nomeDe).join(", "); return h("div", { class: "bal " + e.estado, style: `left:${x}px;top:${y}px;width:${W}px;height:${H}px` },
+    h("button", { class: "nomeb", title: quem ? "Responsável: " + quem : null, onclick: () => abrir(e.c.id) }, e.c.etapa), h("label", {}, h("input", { type: "checkbox", checked: !!e.c.feito, "aria-label": "Concluir " + e.c.etapa, onchange: ev => guardar(() => marcarFeito(e.c.id, ev.target.checked)) }), T[e.estado])); })));
+}
+function visaoStatus() {
+  const cs = clientesDoQuadro(), ls = cs.flatMap(c => c.ps.map(x => ({ c, ...x }))); if (!ls.length) return semCliente();
+  const linha = ({ c, p, total, prontas }) => h("button", { class: "st", onclick: () => { clienteSel = c.k; location.hash = endereco("clientes"); } }, h("strong", {}, c.nome), h("span", {}, maquina(p)), h("b", {}, p.feito ? "Concluído" : F.ondeEsta(db, p.id).join(", ") || "Sem etapa liberada"), h("span", {}, prontas + " de " + total), h("span", { class: atrasado(p) ? "atrasado" : "" }, p.feito ? (p.feitoEm ? dia(F.iso(new Date(p.feitoEm))) : "") : p.prazo ? (atrasado(p) ? "Atrasado " : "") + dia(p.prazo) : "Sem data"));
+  const ab = ls.filter(l => !l.p.feito), fe = ls.filter(l => l.p.feito);
+  return [h("div", { class: "status" }, h("div", { class: "st titulo", "aria-hidden": "true" }, ["Cliente", "Equipamento", "Está em", "Etapas", "Entrega"].map(x => h("span", {}, x))), ab.length ? ab.map(linha) : h("p", { class: "vazio" }, "Nenhum equipamento em produção."), fe.length ? h("details", {}, h("summary", {}, "Concluídos (" + fe.length + ")"), fe.map(linha)) : null)];
+}
 function fichaPedido(_, x) {
   const es = db.listar("equip", e => e.quadro === quadro), P = pedidoNovo, e = es.find(k => k.id === P.equip) || es[0], et = F.etapasDe(e), clientes = [...new Set(db.listar("cartao", c => c.pedido && c.cliente).map(c => c.cliente))].sort();
-  return [h("div", { class: "cab" }, h("h2", { style: "flex:1" }, "Novo pedido"), x), es.length ? h("form", { class: "pilhaf", onsubmit: ev => { ev.preventDefault(); const cli = ev.target.cli.value.trim(), prazo = ev.target.prazo.value || null; if (!cli) return recado("Escreva o nome do cliente."); if (!et.length) return recado("Este equipamento está sem etapas."); soltar(); pedidoNovo = { equip: e.id }; ficha = null; let r;
-      comVolta(() => { r = F.criarPedido(db, quadro, e.id, cli, prazo); db.gravar("cartao", r.pai, { cliente: cli }); [r.pai, ...r.etapas].forEach(id => auto("criado", id, db.ler("cartao", id).lista)); }, "Pedido criado com " + et.length + " etapas."); } },
+  return [h("div", { class: "cab" }, h("h2", { style: "flex:1" }, "Novo pedido"), x), es.length ? h("form", { class: "pilhaf", onsubmit: ev => { ev.preventDefault(); const cli = ev.target.cli.value.trim(), prazo = ev.target.prazo.value || null, qtd = Math.floor(Number(ev.target.qtd.value)); if (!(qtd >= 1 && qtd <= 20)) return recado("A quantidade vai de 1 a 20."); if (!cli) return recado("Escreva o nome do cliente."); if (!et.length) return recado("Este equipamento está sem etapas."); soltar(); pedidoNovo = { equip: e.id }; ficha = null; let r;
+      const ja = db.listar("cartao", c => c.quadro === quadro && c.pedido && c.maq === e.id && limpo(c.cliente || "") === limpo(cli)).length;
+      comVolta(() => { for (let i = 1; i <= qtd; i++) { r = F.criarPedido(db, quadro, e.id, cli, prazo, qtd > 1 || ja ? ja + i : 0); db.gravar("cartao", r.pai, { cliente: cli }); [r.pai, ...r.etapas].forEach(id => auto("criado", id, db.ler("cartao", id).lista)); } }, qtd > 1 ? qtd + " equipamentos criados, com " + et.length + " etapas cada." : "Pedido criado com " + et.length + " etapas."); clienteSel = limpo(cli); if (DE_PEDIDO.includes(visao) || visao === "quadro") location.hash = endereco("clientes"); desenhar(); } },
     h("label", { class: "campo" }, "Cliente", h("input", { name: "cli", maxlength: 120, list: "clientes", autocomplete: "off", value: P.cli || "", oninput: ev => { P.cli = ev.target.value; } }), h("datalist", { id: "clientes" }, clientes.map(c => h("option", { value: c })))),
-    h("label", { class: "campo" }, "Equipamento", escolha("Equipamento", e.id, es.map(k => [k.id, k.nome]), v => { P.equip = v; telaFicha(); })), h("label", { class: "campo" }, "Entrega (se já souber)", h("input", { type: "date", name: "prazo", value: P.prazo || "", oninput: ev => { P.prazo = ev.target.value; } })),
-    h("p", { class: "vazio" }, "Vai criar o cartão do pedido e mais " + et.length + ": " + et.map(k => k.n).join(", ") + "."), h("button", { class: "cheio" }, "Criar pedido")) : h("p", {}, "Primeiro cadastre um equipamento, com as etapas dele."),
+    h("label", { class: "campo" }, "Equipamento", escolha("Equipamento", e.id, es.map(k => [k.id, k.nome]), v => { P.equip = v; telaFicha(); })), h("label", { class: "campo" }, "Quantidade", h("input", { type: "number", name: "qtd", min: 1, max: 20, step: 1, inputmode: "numeric", value: P.qtd || "1", oninput: ev => { P.qtd = ev.target.value; } })), h("label", { class: "campo" }, "Entrega (se já souber)", h("input", { type: "date", name: "prazo", value: P.prazo || "", oninput: ev => { P.prazo = ev.target.value; } })),
+    h("p", { class: "vazio" }, "Quando tudo ficar pronto, o pedido vira um cartão só em Concluídos. Cada equipamento tem os balões dele. Vai criar o cartão do pedido e mais " + et.length + ": " + et.map(k => k.n).join(", ") + "."), h("button", { class: "cheio" }, "Criar pedido")) : h("p", {}, "Primeiro cadastre um equipamento, com as etapas dele."),
     ...secao("Equipamentos", ...es.map(k => h("div", { class: "item" }, h("span", {}, k.nome), h("button", { onclick: () => { ficha = { tipo: "equip", id: k.id }; telaFicha(); } }, "Etapas"))),
       linhaForm("eq", "Nome do equipamento (ex.: Desidratador AC750)", "Cadastrar", v => { const id = novoId(); guardar(() => db.gravar("equip", id, { quadro, nome: v, etapas: JSON.stringify(FABRICA), ordem: Date.now() })); ficha = { tipo: "equip", id }; telaFicha(); }, 80))];
 }
@@ -592,13 +640,14 @@ function exemplo() {   // hora 1 = nunca ganha de uma mudança de verdade
     if (e) c["e_" + e] = [true, 1]; for (const p of ps) c["r_p" + p] = [true, 1]; if (ini !== null) c.inicio = [em(ini), 1]; if (fim !== null) c.prazo = [em(fim), 1];
     for (let k = 0; k < (b || 0); k++) r["item/i" + i + "-" + k] = { cartao: ["c" + i, 1], texto: ["Item " + (k + 1), 1], feito: [k < a, 1], ordem: [k * 1000, 1] };
   });
-  // segundo quadro: dois pedidos em andamento, para experimentar as etapas que se juntam
+  // segundo quadro: doze pedidos em andamento, para experimentar as etapas que se juntam
   const n = FABRICA.map(e => e.n), poe = (k, o) => { r[k] = Object.fromEntries(Object.entries(o).filter(([, v]) => v !== undefined).map(([c, v]) => [c, [v, 1]])); };
-  poe("quadro/pedidos", { nome: "Teste: pedidos por cliente", ordem: 1 }); poe("equip/ac750", { quadro: "pedidos", nome: "Desidratador AC750", etapas: JSON.stringify(FABRICA), ordem: 0 });
-  ["Pedidos", ...n].forEach((x, i) => poe("lista/pl" + i, { quadro: "pedidos", nome: x, ordem: i * 1000 }));
-  [["fulano", "Fulano", 20, [0, 1]], ["beltrano", "Beltrano", 35, []]].forEach(([k, nome, prazo, prontas], p) => {
-    poe("cartao/" + k, { titulo: nome + ", Desidratador AC750", cliente: nome, pedido: true, lista: "pl0", quadro: "pedidos", ordem: p * 1000, prazo: em(prazo) });
-    FABRICA.forEach((e, i) => { const seg = FABRICA.findIndex(z => z.j.includes(i)); poe("cartao/" + k + i, { titulo: e.n + ": " + nome + ", Desidratador AC750", etapa: e.n, np: i, pai: k, lista: "pl" + (i + 1), quadro: "pedidos", ordem: p * 1000, feito: prontas.includes(i), ...(prontas.includes(i) ? { junto: k + seg } : {}), ...Object.fromEntries(e.j.map(j => ["d_" + k + j, true])) }); });
+  poe("quadro/fluxo", { nome: "Teste: pedidos por cliente", ordem: 1 }); poe("equip/desid", { quadro: "fluxo", nome: "Desidratador AC750", etapas: JSON.stringify(FABRICA), ordem: 0 });
+  ["Pedidos", ...n, "Concluídos"].forEach((x, i) => poe("lista/fx" + i, { quadro: "fluxo", nome: x, ordem: i * 1000 }));
+  [["cli1", "Fulano", 20, [0, 1, 4]], ["cli2", "Beltrano", 35, []], ["cli3", "Cliente 3", 4, [0, 1, 2, 3, 4, 5]], ["cli4", "Cliente 4", -2, [0, 1, 2, 4]], ["cli5", "Cliente 5", 9, [0, 1, 2, 3, 4]], ["cli6", "Cliente 6", 14, [0, 1, 3]], ["cli7", "Cliente 7", 16, [0, 3, 4]], ["cli8", "Cliente 8", 24, [0]], ["cli9", "Cliente 9", 2, [0, 1, 2, 3, 4, 5, 6]], ["cli10", "Cliente 10", 40, []], ["cli11", "Cliente 11", null, [4]], ["cli12", "Cliente 12", -5, [0, 1, 2, 3, 4, 5, 6, 7]]].forEach(([k, nome, prazo, prontas], p) => {
+    const fim = prontas.length === n.length, id = i => k + "e" + i;
+    poe("cartao/" + k, { titulo: nome + ", Desidratador AC750", cliente: nome, pedido: true, lista: fim ? "fx9" : "fx0", veio: fim ? "fx0" : undefined, quadro: "fluxo", ordem: p * 1000, prazo: prazo === null ? null : em(prazo), feito: fim });
+    FABRICA.forEach((e, i) => { const seg = FABRICA.findIndex(z => z.j.includes(i)); poe("cartao/" + id(i), { titulo: e.n + ": " + nome + ", Desidratador AC750", etapa: e.n, np: i, pai: k, lista: "fx" + (i + 1), quadro: "fluxo", ordem: p * 1000, feito: prontas.includes(i), ...(prontas.includes(i) ? { junto: seg < 0 ? k : id(seg) } : {}), ...Object.fromEntries(e.j.map(j => ["d_" + id(j), true])) }); });
   });
   return { formato: "trilho-1", aparelho: "exemplo", registros: r };
 }
@@ -646,6 +695,7 @@ async function ligar() {
   for (const t of ["pointerup", "pointercancel"]) addEventListener(t, () => { apertado = false; setTimeout(() => { if (pendente && !apertado) { pendente = false; desenhar(); } }, 60); }, true);
   // tocar num botão encerra a escrita no campo (no iPhone o cursor continuaria lá e a tela não atualizaria)
   document.addEventListener("click", e => { const b = e.target.closest && e.target.closest("button:not([data-formata])"), at = document.activeElement; if (b && /INPUT|TEXTAREA/.test(at.tagName) && at.type !== "checkbox" && !(at.form && at.form.contains(b))) at.blur(); }, true);
+  let larguraT; addEventListener("resize", () => { clearTimeout(larguraT); larguraT = setTimeout(() => visao === "clientes" && quadro && desenhar(), 150); });
   document.addEventListener("focusout", () => setTimeout(() => faltou && desenhar(), 0));
   setInterval(() => document.visibilityState === "visible" && estado !== "login" && sincronizar(), DEMO ? 3000 : 12000);
 }
