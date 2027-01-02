@@ -69,6 +69,7 @@ function concluir(db, id, sim) {
     const et = etapasDoPedido(db, id); if (sim && et.some(k => !k.feito)) return null;
     if (!sim && c.feito && et.length) return concluir(db, et[et.length - 1].id, false);
   }
+  else if (sim && faltaAntes(db, id).length) return null;   // etapa não conclui antes das anteriores
   db.gravar("cartao", id, { feito: sim, feitoEm: sim ? Date.now() : null });
   if (c.pedido) guardarPedido(db, id, sim); else andar(db, id, sim);
   if (!sim || !c.repete || !c.prazo) return null;
@@ -131,6 +132,15 @@ const semQuadro = (db, x) => !!(db.ler("quadro", x.quadro) || {}).apagado;
 const vale = c => c && !c.apagado && !c.arquivado;
 const espera = (db, c) => Object.keys(c).filter(k => k.startsWith("d_") && c[k] === true).map(k => db.ler("cartao", k.slice(2))).filter(d => vale(d) && !d.feito && !contem(db, c.id, d));   // o que já está junto no próprio cartão não segura ninguém
 function contem(db, em, d) { const v = new Set(); while (d && d.junto && !v.has(d.id)) { v.add(d.id); if (d.junto === em) return true; d = db.ler("cartao", d.junto); } return false; }
+// tudo que precisa estar pronto antes: as etapas anteriores, até a primeira, e também as dos cartões que estão juntos neste (concluem com ele)
+function faltaAntes(db, id) {
+  const c = db.ler("cartao", id), todos = c ? db.listar("cartao", k => k.junto && !k.arquivado && !k.feito && k.id !== id && contem(db, id, k)) : [], visto = new Set(), falta = [], fila = c ? [c, ...todos] : [];
+  for (const k of fila) for (const x of Object.keys(k)) {
+    if (!x.startsWith("d_") || k[x] !== true || visto.has(x)) continue; visto.add(x);
+    const a = db.ler("cartao", x.slice(2)); if (!vale(a) || a.id === id) continue; fila.push(a); if (!a.feito && !contem(db, id, a)) falta.push(a);
+  }
+  return falta.sort((a, b) => (a.np || 0) - (b.np || 0));
+}
 // segue de cartão em cartão até onde ele está junto; uma volta em círculo não conta
 function dentroDe(db, id) { const visto = new Set(); let c = db.ler("cartao", id), alvo = null; while (c && c.junto && !visto.has(c.id)) { visto.add(c.id); const n = db.ler("cartao", c.junto); if (!n || n.apagado) break; if (visto.has(n.id)) return null; alvo = n.id; c = n; } return alvo; }
 function juntar(db, id, em) {
@@ -173,7 +183,7 @@ function lugares(js) {
 }
 function fluxo(db, pai) {
   const et = etapasDoPedido(db, pai), js = et.map((k, i) => et.slice(0, i).flatMap((a, n) => k["d_" + a.id] === true ? [n] : [])), ps = lugares(js);
-  return et.map((k, i) => ({ c: k, ...ps[i], de: js[i].map(n => et[n].id), estado: k.feito ? "pronta" : espera(db, k).length ? "espera" : "livre" }));
+  return et.map((k, i) => ({ c: k, ...ps[i], de: js[i].map(n => et[n].id), estado: k.feito ? "pronta" : faltaAntes(db, k.id).length ? "espera" : "livre" }));
 }
 /* montar as etapas do equipamento. Cada função devolve { et, foco } já em ordem, ou null se a ligação fecharia um círculo. */
 function emOrdem(et, foco) {
@@ -352,5 +362,5 @@ function importar(db, j, eu) {
   for (const a of j.actions || []) if (a.type === "commentCard" && a.data && a.data.card && C[a.data.card.id]) { notas++; db.gravar("nota", novo(), { cartao: C[a.data.card.id], texto: t(((a.memberCreator && a.memberCreator.fullName) || "Alguém") + ": " + a.data.text), autor: eu, ordem: -new Date(a.date).getTime() }); }
   return { quadro: q, listas: Object.keys(L).length, cartoes: n, notas };
 }
-globalThis.Funcoes = { excluirQuadro, semQuadro, iso, deIso, somaDias, copiarCartao, copiarLista, copiarQuadro, moverTodos, ordenar, proxima, concluir, automatizar, aplicar, indicadores, csv, importar, historico, voltar, alvo, espelhar, separador, extras, ultima, agenda, instante, atrasado, temAviso, lembrar, diasNaLista, desfazer, blocos, etapasDe, criarPedido, etapasDoPedido, espera, dentroDe, juntar, fluxo, lugares, vemAntes, ligarEtapas, soltarEtapas, etapaNova, tirarEtapa, ondeEsta, cancelado, cancelarPedido, excluir, trazer };
+globalThis.Funcoes = { excluirQuadro, semQuadro, faltaAntes, iso, deIso, somaDias, copiarCartao, copiarLista, copiarQuadro, moverTodos, ordenar, proxima, concluir, automatizar, aplicar, indicadores, csv, importar, historico, voltar, alvo, espelhar, separador, extras, ultima, agenda, instante, atrasado, temAviso, lembrar, diasNaLista, desfazer, blocos, etapasDe, criarPedido, etapasDoPedido, espera, dentroDe, juntar, fluxo, lugares, vemAntes, ligarEtapas, soltarEtapas, etapaNova, tirarEtapa, ondeEsta, cancelado, cancelarPedido, excluir, trazer };
 })();
