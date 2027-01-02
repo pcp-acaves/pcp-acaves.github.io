@@ -52,22 +52,29 @@ function guardar(f) {
   for (const a of F.historico(db, reg)) db.gravar("acao", novoId(), { ...a, quem: eu });
   sujo = true;
   try { por((DEMO ? "trilhoDemo_meu_" : "trilho_meu_") + ap, db.exportar()); } catch { recado("Este navegador está sem espaço. As mudanças sobem para o Drive, mas não feche a página antes disso."); }
-  desenhar(); clearTimeout(temporizador); temporizador = setTimeout(sincronizar, DEMO ? 50 : 1200); return reg;
+  desenhar(); clearTimeout(temporizador); temporizador = setTimeout(sincronizar, DEMO ? 50 : 300); return reg;
 }
 // faz a mudança e oferece desfazer tudo de uma vez
 const comVolta = (f, texto, ms) => { const reg = guardar(f); recado(texto, () => guardar(() => F.desfazer(db, reg)), ms); };
-let ocupado = false;
+let ocupado = false, denovo = false;
+const enviar = async () => { if (!sujo) return; sujo = false; try { await nuvem.subir(db.exportar()); } catch (e) { sujo = true; throw e; } };
+// Manda primeiro o que mudou aqui e depois busca o dos outros. Com o app na tela, repete a cada 3 segundos.
 async function sincronizar() {
-  if (ocupado) { clearTimeout(temporizador); temporizador = setTimeout(sincronizar, 500); return; }
-  ocupado = true;
+  clearTimeout(temporizador);
+  if (ocupado) { denovo = true; return; }
+  ocupado = true; denovo = false;
   try {
     let mudou = false;
+    if (nuvem.meu !== null) await enviar();   // na primeira volta ainda não se sabe qual é o arquivo deste aparelho
     for (const a of await nuvem.baixar()) mudou = db.juntar(a) || mudou;
-    if (sujo) { sujo = false; try { await nuvem.subir(db.exportar()); } catch (e) { sujo = true; throw e; } }
+    await enviar();
     estado = ""; salvoAs = new Date().toTimeString().slice(0, 5); rodarVencidos(); lembretes();
     if (mudou || faltou) desenhar();
   } catch (e) { estado = e instanceof SemLogin ? "login" : navigator.onLine ? "erro" : "fora"; }
   ocupado = false; avisar();
+  clearTimeout(temporizador);
+  if (denovo) temporizador = setTimeout(sincronizar, 50);
+  else if (document.visibilityState === "visible" && estado !== "login") temporizador = setTimeout(sincronizar, estado ? 12000 : 3000);
 }
 function avisar() {
   rodape(); const a = $("#aviso"); a.replaceChildren();
@@ -818,12 +825,18 @@ async function ligar() {
     try { const u = await nuvem.quemSou(); eu = u.permissionId; por("trilho_eu", eu); por("trilho_email", u.emailAddress); db.gravar("pessoa", eu, { nome: u.displayName || u.emailAddress }); sujo = true; }
     catch { return $("#tela").replaceChildren(h("section", { class: "inicio" }, h("p", {}, "Não consegui confirmar sua conta no Google."), h("button", { onclick: () => location.reload() }, "Tentar de novo"))); }
   }
-  await sincronizar(); lerEndereco();
+  // com a cópia da equipe guardada, abre os quadros na hora e atualiza em seguida
+  const copia = DEMO ? [] : await nuvem.guardados(); copia.forEach(a => db.juntar(a));
+  if (copia.length) { lerEndereco(); sincronizar(); } else { await sincronizar(); lerEndereco(); }
   addEventListener("hashchange", lerEndereco); addEventListener("online", sincronizar);
-  addEventListener("storage", () => DEMO && sincronizar());
+  addEventListener("storage", e => {
+    if (DEMO) return sincronizar();
+    // outra janela deste mesmo aparelho mudou algo: junta na hora, para uma não apagar o da outra
+    if (e.key === "trilho_meu_" + ap && e.newValue) try { if (db.juntar(JSON.parse(e.newValue))) desenhar(); } catch { }
+  });
   addEventListener("keydown", e => { if (e.key !== "Escape" || arrasto) return; if (ficha) fechar(); else if (selecionando) { selecionando = false; sel.clear(); desenhar(); } });
   addEventListener("paste", e => { const a = ficha && ficha.tipo === "cartao" && [...(e.clipboardData || {}).files || []].find(f => f.type.startsWith("image/")); if (a) { e.preventDefault(); anexarArquivo(ficha.id, a, true); } });
-  document.addEventListener("visibilitychange", () => document.visibilityState === "visible" && sincronizar());
+  document.addEventListener("visibilitychange", () => (document.visibilityState === "visible" || sujo) && sincronizar());
   addEventListener("keydown", e => {   // a lista completa está em fichaAjuda
     if (e.ctrlKey || e.metaKey || e.altKey || arrasto || !quadro || ficha || /INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName)) return;
     if (e.key === "/") { e.preventDefault(); $("#topo input").focus(); }
@@ -849,7 +862,6 @@ async function ligar() {
   document.addEventListener("click", e => { const b = e.target.closest && e.target.closest("button:not([data-formata])"), at = document.activeElement; if (b && /INPUT|TEXTAREA/.test(at.tagName) && at.type !== "checkbox" && !(at.form && at.form.contains(b))) at.blur(); }, true);
   let larguraT; addEventListener("resize", () => { clearTimeout(larguraT); larguraT = setTimeout(() => visao === "clientes" && quadro && desenhar(), 150); });
   document.addEventListener("focusout", () => setTimeout(() => faltou && desenhar(), 0));
-  setInterval(() => document.visibilityState === "visible" && estado !== "login" && sincronizar(), DEMO ? 3000 : 12000);
 }
 ligar();
 if ("serviceWorker" in navigator && !["localhost", "127.0.0.1"].includes(location.hostname)) navigator.serviceWorker.register("sw.js");
