@@ -23,7 +23,7 @@ const hoje = () => new Date().toLocaleDateString("sv");
 const dia = p => p.split("-").reverse().slice(0, 2).join("/");
 const listas = () => db.listar("lista", l => l.quadro === quadro && !l.arquivado);
 // cartão espelhado mostra o conteúdo do original; some enquanto o original estiver arquivado
-const vivo = c => { if (c.junto && F.dentroDe(db, c.id)) return false; if (!c.espelho) return true; const o = db.ler("cartao", c.espelho); return !!o && !o.arquivado && !o.apagado; };
+const vivo = c => { if (c.junto && F.dentroDe(db, c.id)) return false; if (!c.espelho) return true; const o = db.ler("cartao", c.espelho); return !!o && !o.arquivado && !o.apagado && !F.semQuadro(db, o); };
 const vista = c => c.espelho ? { ...db.ler("cartao", c.espelho), lista: c.lista, esp: c.id } : c;
 const cartoes = l => db.listar("cartao", c => c.lista === l && !c.arquivado && vivo(c));
 const atrasado = c => F.atrasado(c), hm = () => new Date().toTimeString().slice(0, 5);
@@ -55,7 +55,7 @@ function guardar(f) {
   desenhar(); clearTimeout(temporizador); temporizador = setTimeout(sincronizar, DEMO ? 50 : 1200); return reg;
 }
 // faz a mudança e oferece desfazer tudo de uma vez
-const comVolta = (f, texto) => { const reg = guardar(f); recado(texto, () => guardar(() => F.desfazer(db, reg))); };
+const comVolta = (f, texto, ms) => { const reg = guardar(f); recado(texto, () => guardar(() => F.desfazer(db, reg)), ms); };
 let ocupado = false;
 async function sincronizar() {
   if (ocupado) { clearTimeout(temporizador); temporizador = setTimeout(sincronizar, 500); return; }
@@ -76,9 +76,9 @@ function avisar() {
   if (estado === "fora") a.append("Sem internet. Suas mudanças sobem quando a conexão voltar.");
   if (estado === "erro") a.append("Não consegui falar com o Drive. Vou tentar de novo sozinho.");
 }
-function recado(t, desfazer) {
+function recado(t, desfazer, ms = 6000) {
   const r = $("#recado"); r.replaceChildren(t, ...(desfazer ? [h("button", { onclick: () => { desfazer(); r.replaceChildren(); } }, "Desfazer")] : []));
-  clearTimeout(recado.t); recado.t = setTimeout(() => r.replaceChildren(), 6000);
+  clearTimeout(recado.t); recado.t = setTimeout(() => r.replaceChildren(), ms);
 }
 
 /* ---------- casca de programa: menu lateral, barra de status e movimento ---------- */
@@ -157,7 +157,8 @@ function desenhar() {
   indice = {};
   if (arrasto) return;
   if (apertado) { pendente = true; return; }   // redesenhar entre apertar e soltar faria o clique se perder
-  const q = quadro && db.ler("quadro", quadro);
+  let q = quadro && db.ler("quadro", quadro);
+  if (q && q.apagado) { q = null; ficha = null; recado("Este quadro foi excluído."); irPara(""); }   // alguém excluiu com ele aberto, ou o link é antigo
   // não troca a tela enquanto a pessoa escreve nela
   const at = document.activeElement, escreve = onde => $(onde).contains(at) && /INPUT|TEXTAREA/.test(at.tagName) && at.type !== "checkbox" && at.id !== "novoCartao";
   faltou = escreve("#tela") || escreve("#ficha");   // o que ficou sem atualizar é refeito quando a pessoa sair do campo
@@ -170,7 +171,7 @@ function desenhar() {
 const soltar = () => document.activeElement && document.activeElement.blur();
 function telaInicio() {
   const vivos = db.listar("quadro", q => !q.arquivado).sort((a, b) => !!b["f_" + eu] - !!a["f_" + eu]), meus = db.listar("cartao", c => c["r_" + eu] === true && !c.feito && !c.arquivado && !(db.ler("lista", c.lista) || {}).arquivado && !(db.ler("quadro", c.quadro) || {}).arquivado).sort((a, b) => (a.prazo || "9999").localeCompare(b.prazo || "9999")), arq = db.listar("quadro", q => q.arquivado);
-  const linha = q => h("li", {}, h("button", { class: "abre", onclick: () => q.arquivado ? guardar(() => db.gravar("quadro", q.id, { arquivado: false })) : irPara(q.id) }, q.nome || "Sem nome", h("small", {}, (q["f_" + eu] ? "Favorito, " : "") + (q.modelo ? "modelo, " : ""), q.arquivado ? "Restaurar" : db.listar("lista", l => l.quadro === q.id && !l.arquivado).length + " listas")));
+  const linha = q => h("li", {}, h("button", { class: "abre", onclick: () => q.arquivado ? guardar(() => db.gravar("quadro", q.id, { arquivado: false })) : irPara(q.id) }, q.nome || "Sem nome", h("small", {}, (q["f_" + eu] ? "Favorito, " : "") + (q.modelo ? "modelo, " : ""), q.arquivado ? "Restaurar" : db.listar("lista", l => l.quadro === q.id && !l.arquivado).length + " listas")), h("button", { class: "perigo", "aria-label": "Excluir o quadro " + (q.nome || "Sem nome"), onclick: () => excluirQuadro(q) }, "Excluir"));
   const caixa = "cx-" + eu, soltos = cartoes(caixa);
   $("#tela").replaceChildren(h("section", { class: "inicio" }, h("h1", {}, "Quadros"),
     h("form", { onsubmit: e => { e.preventDefault(); const n = e.target.n.value.trim(); if (!n) return; soltar(); const id = novoId(); guardar(() => { db.gravar("quadro", id, { nome: n, ordem: Date.now() }); ["A fazer", "Fazendo", "Pronto"].forEach((x, i) => db.gravar("lista", novoId(), { quadro: id, nome: x, ordem: i * 1000 })); }); irPara(id); } },
@@ -370,14 +371,18 @@ async function anexarArquivo(id, a, daFoto) {
 const decodeURIComponentOk = t => { try { return decodeURIComponent(t); } catch { return t; } };
 const quando = t => new Date(t).toLocaleString("pt-BR", { dateStyle: "short", timeStyle: "short" });
 // pergunta antes de excluir; "Não excluir" volta para onde a pessoa estava
-function pedeExcluir(titulo, texto, ids, feito) { soltar(); ficha = { tipo: "excluir", titulo, texto, ids, feito, volta: ficha }; telaFicha(); $("#ficha .naoex").focus(); }
+function pedeExcluir(titulo, texto, ids, feito, doQuadro) { soltar(); ficha = { tipo: "excluir", titulo, texto, ids, feito, doQuadro, volta: ficha }; telaFicha(); $("#ficha .naoex").focus(); }
 function fichaExcluir(_, x) {
-  const { titulo, texto, ids, feito, volta } = ficha;
-  return [h("div", { class: "cab" }, h("h2", { style: "flex:1" }, titulo), x), h("p", {}, texto), h("p", { class: "vazio" }, "Some para todo mundo. Se for engano, dá para trazer de volta na aba Histórico."),
-    h("div", { class: "acoes" }, h("button", { class: "naoex", onclick: () => { ficha = volta || null; telaFicha(); } }, "Não excluir"), h("button", { class: "perigo", onclick: () => { ficha = null; sel.clear(); selecionando = false; comVolta(() => ids.forEach(id => F.excluir(db, id)), feito); } }, "Excluir"))];
+  const { titulo, texto, ids, feito, volta, doQuadro } = ficha;
+  return [h("div", { class: "cab" }, h("h2", { style: "flex:1" }, titulo), x), h("p", {}, texto), h("p", { class: "vazio" }, doQuadro ? "Some para todo mundo. Só dá para voltar no Desfazer, que fica 20 segundos na tela. Para guardar o quadro, use Arquivar." : "Some para todo mundo. Se for engano, dá para trazer de volta na aba Histórico."),
+    h("div", { class: "acoes" }, h("button", { class: "naoex", onclick: () => { ficha = volta || null; telaFicha(); } }, "Não excluir"), h("button", { class: "perigo", onclick: () => { ficha = null; sel.clear(); selecionando = false; comVolta(() => doQuadro ? F.excluirQuadro(db, doQuadro) : ids.forEach(id => F.excluir(db, id)), feito, doQuadro ? 20000 : undefined); } }, "Excluir"))];
 }
 const excluirCartao = c => c.pedido ? excluirPedido(c) : pedeExcluir("Excluir cartão?", nomeCartao(c) + (c.pai ? ". Só esta etapa sai; o resto do pedido continua." : ""), [c.id], "Cartão excluído.");
 const excluirPedido = p => { const n = db.listar("cartao", k => k.pai === p.id).length; pedeExcluir("Excluir pedido?", p.titulo + (n ? ", com as " + n + " etapas dele." : "."), [p.id], "Pedido excluído."); };
+function excluirQuadro(q) {
+  const ls = db.listar("lista", l => l.quadro === q.id), cs = db.listar("cartao", c => c.quadro === q.id && !c.espelho), meus = new Set(cs.map(c => c.id)), fora = db.listar("cartao", c => c.espelho && c.quadro !== q.id && meus.has(c.espelho)).length, n = (k, um, mais) => k + " " + (k === 1 ? um : mais);
+  pedeExcluir("Excluir quadro?", (q.nome || "Sem nome") + ", com " + n(ls.length, "lista", "listas") + " e " + n(cs.length, "cartão", "cartões") + ", contando os arquivados." + (fora ? " Cartões dele que aparecem em outros quadros também somem de lá." : ""), [], "Quadro excluído.", q.id);
+}
 function arquivar(tipo, id, t) { soltar(); ficha = null; guardar(() => db.gravar(tipo, id, { arquivado: true })); recado(t, () => guardar(() => db.gravar(tipo, id, { arquivado: false }))); }
 function fichaLista(l, x) {
   const ls = listas(), i = ls.findIndex(k => k.id === l.id), m = d => guardar(() => db.posicionar("lista", l.id, ls, i + d)), cs = cartoes(l.id);
@@ -400,7 +405,7 @@ function fichaQuadro(q, x) {
   const volta = (tipo, o, n) => h("div", { class: "item" }, h("span", {}, n), h("button", { onclick: () => guardar(() => o.pedido && F.cancelado(o) ? F.cancelarPedido(db, o.id, false) : db.gravar(tipo, o.id, { arquivado: false })) }, "Restaurar"), tipo === "cartao" ? h("button", { class: "perigo", "aria-label": "Excluir " + n, onclick: () => excluirCartao(o) }, "Excluir") : null);
   const la = db.listar("lista", l => l.quadro === q.id && l.arquivado), ca = db.listar("cartao", c => c.quadro === q.id && c.arquivado && !(c.pai && F.cancelado(c))), g = o => guardar(() => db.gravar("quadro", q.id, o));
   const tira = (tipo, o, t) => h("button", { class: "liso", onclick: () => { guardar(() => db.gravar(tipo, o.id, { apagado: true })); recado(t, () => guardar(() => db.gravar(tipo, o.id, { apagado: false }))); } }, "Tirar");
-  return [h("div", { class: "cab" }, h("textarea", { rows: 1, "aria-label": "Nome do quadro", maxlength: 80, value: q.nome, onchange: campo("quadro", q, "nome") }), x),
+  return [h("div", { class: "cab" }, h("textarea", { rows: 1, "aria-label": "Nome do quadro", maxlength: 80, value: q.nome, onchange: campo("quadro", q, "nome") }), h("button", { class: "perigo", onclick: () => excluirQuadro(q) }, "Excluir"), x),
     h("textarea", { "aria-label": "Sobre o quadro", placeholder: "Para que serve este quadro?", maxlength: 4000, value: q.texto || "", onchange: campo("quadro", q, "texto") }),
     h("div", { class: "acoes" }, h("button", { "aria-pressed": String(q["f_" + eu] === true), onclick: () => g({ ["f_" + eu]: q["f_" + eu] !== true }) }, q["f_" + eu] ? "Nos favoritos" : "Favoritar"), h("button", { "aria-pressed": String(!!q.modelo), onclick: () => g({ modelo: !q.modelo }) }, q.modelo ? "É um modelo" : "Usar como modelo"), h("button", { onclick: () => { let n; soltar(); guardar(() => { n = F.copiarQuadro(db, q.id, q.nome + " (cópia)"); }); irPara(n); } }, "Copiar quadro"), h("button", { onclick: () => { let n; soltar(); guardar(() => { n = F.copiarQuadro(db, q.id, q.nome + " (novo)", false); }); irPara(n); } }, "Copiar só as listas"), h("button", { onclick: () => baixar(q.nome + ".csv", planilha(q), "text/csv;charset=utf-8") }, "Baixar planilha"), h("button", { onclick: () => { fechar(); setTimeout(() => window.print(), 100); } }, "Imprimir")),
     h("div", { class: "pilhaf" }, h("label", { class: "campo" }, "Destacar cartão parado na mesma lista há quantos dias (0 = não destacar)", h("input", { type: "number", min: 0, max: 365, value: q.parado ?? 5, onchange: e => g({ parado: Math.min(365, Math.max(0, Math.round(Number(e.target.value) || 0))) }) }))),
@@ -523,7 +528,7 @@ function rodarVencidos() {
 const comigo = c => c["r_" + eu] === true || c["s_" + eu] === true;
 // cada lembrete aparece uma vez por aparelho
 function lembretes() {
-  const ja = ler("pcp_lembrados_" + ap, []), chave = c => [c.id, c.prazo, c.hora || "", c.avisa].join("|"), l = db.listar("cartao", c => comigo(c) && F.lembrar(c) && !ja.includes(chave(c)));
+  const ja = ler("pcp_lembrados_" + ap, []), chave = c => [c.id, c.prazo, c.hora || "", c.avisa].join("|"), l = db.listar("cartao", c => comigo(c) && !F.semQuadro(db, c) && F.lembrar(c) && !ja.includes(chave(c)));
   if (!l.length) return;
   por("pcp_lembrados_" + ap, [...ja, ...l.map(chave)].slice(-300));
   const t = l.length > 1 ? l.length + " lembretes de prazo. Veja em Avisos." : "Lembrete: " + nomeCartao(l[0]) + ", prazo " + prazoTxt(l[0]) + "."; recado(t);
@@ -542,7 +547,7 @@ function visaoHistorico() {
 function avisos() {
   const eu1 = "@" + limpo(nomeDe(eu).split(" ")[0]), meu = id => { const c = db.ler("cartao", id); return c && (c["r_" + eu] || c["s_" + eu]); };
   const l = db.listar("acao", a => a.quem !== eu && a.cartao && (a.cp === "r_" + eu || limpo(a.texto).includes(eu1) || meu(a.cartao))).slice(0, 80);
-  const vence = db.listar("cartao", c => !c.arquivado && !c.feito && c.prazo && comigo(c) && (c.prazo <= F.somaDias(hoje(), 1) || F.lembrar(c))), visto = (db.ler("pessoa", eu) || {}).visto || 0;
+  const vence = db.listar("cartao", c => !c.arquivado && !c.feito && c.prazo && comigo(c) && !F.semQuadro(db, c) && (c.prazo <= F.somaDias(hoje(), 1) || F.lembrar(c))), visto = (db.ler("pessoa", eu) || {}).visto || 0;
   return { l, vence, novos: l.filter(a => -a.ordem > visto).length + vence.filter(c => F.lembrar(c) && F.instante(c.prazo, c.hora || "08:00") - c.avisa * 6e4 > visto).length };
 }
 function fichaAvisos(_, x) {

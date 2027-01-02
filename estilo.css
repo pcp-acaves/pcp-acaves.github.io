@@ -24,7 +24,7 @@ h1{font:600 28px var(--titulo);margin:0}h2{font:600 20px var(--titulo);margin:0}
 .inicio form{display:flex;gap:8px;margin:18px 0;max-width:480px}
 .quadros{list-style:none;padding:0;margin:0;border-top:1px solid var(--fio)}
 .quadros li{display:flex;align-items:center;border-bottom:1px solid var(--fio)}
-.quadros .abre{flex:1;text-align:left;border:0;background:none;padding:14px 6px;font-size:17px}.quadros small{color:var(--fraco);margin-left:10px}
+.quadros .perigo{flex:none;margin-right:10px}.quadros .abre{flex:1;min-width:0;text-align:left;border:0;background:none;padding:14px 6px;font-size:17px}.quadros small{color:var(--fraco);margin-left:10px}
 .barra{display:flex;align-items:center;gap:10px;padding:12px 20px 4px;flex-wrap:wrap}.barra h1{margin-right:auto;color:var(--sobre)}
 .barra select{width:auto}
 .linha{flex:1;min-height:0;display:flex;overflow-x:auto;padding:8px 20px 16px;align-items:stretch}

@@ -125,6 +125,9 @@ function trazer(db, id) {
   for (const k of [c, ...filhos]) db.gravar("cartao", k.id, { apagado: false, arquivado: false, excluido: null, cancelado: null });
   return true;
 }
+// excluir o quadro marca só o quadro: listas e cartões ficam como estavam e voltam inteiros no Desfazer
+function excluirQuadro(db, id) { const q = db.ler("quadro", id); if (!q || q.apagado) return false; db.gravar("quadro", id, { apagado: true, arquivado: true, excluido: Date.now() }); return true; }
+const semQuadro = (db, x) => !!(db.ler("quadro", x.quadro) || {}).apagado;
 const vale = c => c && !c.apagado && !c.arquivado;
 const espera = (db, c) => Object.keys(c).filter(k => k.startsWith("d_") && c[k] === true).map(k => db.ler("cartao", k.slice(2))).filter(d => vale(d) && !d.feito && !contem(db, c.id, d));   // o que já está junto no próprio cartão não segura ninguém
 function contem(db, em, d) { const v = new Set(); while (d && d.junto && !v.has(d.id)) { v.add(d.id); if (d.junto === em) return true; d = db.ler("cartao", d.junto); } return false; }
@@ -215,7 +218,7 @@ function aplicar(db, r, id, usadas = new Set([r.id]), feitas = []) {
 function passo(db, faz, v, id, usadas, feitas) {
   if (!db.ler("cartao", id)) return false;
   const g = o => db.gravar("cartao", id, o), segue = (e, a) => automatizar(db, e, id, a, usadas, feitas);
-  if (faz === "mover") { const l = db.ler("lista", v); if (!l || l.arquivado || db.ler("cartao", id).lista === v) return false; const d = vivos(db, v); db.posicionar("cartao", id, d, d.length, { lista: v, quadro: l.quadro }); segue("entra", v); }
+  if (faz === "mover") { const l = db.ler("lista", v); if (!l || l.arquivado || semQuadro(db, l) || db.ler("cartao", id).lista === v) return false; const d = vivos(db, v); db.posicionar("cartao", id, d, d.length, { lista: v, quadro: l.quadro }); segue("entra", v); }
   else if (faz === "concluir") { if (db.ler("cartao", id).feito) return false; concluir(db, id, true); if (!db.ler("cartao", id).feito) return false; segue("concluido"); }
   else if (faz === "etiqueta") { if (db.ler("cartao", id)["e_" + v]) return false; g({ ["e_" + v]: true }); segue("etiqueta", v); }
   else if (faz === "pessoa") g({ ["r_" + v]: true });
@@ -245,7 +248,7 @@ function agenda(db, hoje) {
   for (const r of db.listar("regra", r => r.quando === "agenda" && r.ativa !== false)) {
     const q = db.ler("quadro", r.quadro), d = ultima(r.alvo, hoje); if (!d || d <= (r.ult || "") || !q || q.arquivado || q.apagado) continue;
     db.gravar("regra", r.id, { ult: d });
-    const l = r.lista && db.ler("lista", r.lista); if (r.lista && (!l || l.arquivado || l.apagado)) continue;
+    const l = r.lista && db.ler("lista", r.lista); if (r.lista && (!l || l.arquivado || l.apagado || semQuadro(db, l))) continue;
     if (r.faz === "criar") { const id = "ag-" + r.id + "-" + d; if (db.ler("cartao", id)) continue; const k = vivos(db, r.lista); db.posicionar("cartao", id, k, k.length, { titulo: r.valor, lista: r.lista, quadro: r.quadro, criado: Date.now() }); n++; }
     else if (r.faz === "arqfeitos") for (const c of db.listar("cartao", c => c.quadro === r.quadro && !c.arquivado && (!r.lista || c.lista === r.lista))) if ((db.ler("cartao", alvo(db, c.id)) || {}).feito) { db.gravar("cartao", c.id, { arquivado: true }); n++; }
   }
@@ -302,7 +305,7 @@ function historico(db, reg) {
       if (c === "cancelado") { poe(v ? "cancelou" : "reativou", c, de); continue; }
       if (c === "junto") { poe(v ? 'juntou em "' + curto(nome("cartao", v)) + '"' : "separou do outro cartão", c, de); continue; }
       if (c === "avisa" || c === "fig" || c === "fundo" || c === "cor" && tipo === "lista") { poe("mudou " + { avisa: "o lembrete", fig: "as figurinhas", fundo: "o fundo do quadro", cor: "a cor da lista" }[c] + (tipo === "lista" ? ' "' + curto(o.nome) + '"' : ""), c === "fundo" ? undefined : c, de); continue; }
-      poe(c === "apagado" ? (v ? tipo === "cartao" ? "excluiu " : "tirou " : "trouxe de volta ") + eu : c === "arquivado" ? (v ? "arquivou " : "restaurou ") + eu : c === "feito" ? tipo === "item" ? (v ? "marcou " : "desmarcou ") + eu : v ? "concluiu" : "reabriu"
+      poe(c === "apagado" ? (v ? tipo === "cartao" || tipo === "quadro" ? "excluiu " : "tirou " : "trouxe de volta ") + eu : c === "arquivado" ? (v ? "arquivou " : "restaurou ") + eu : c === "feito" ? tipo === "item" ? (v ? "marcou " : "desmarcou ") + eu : v ? "concluiu" : "reabriu"
         : c === "lista" ? "moveu de " + nome("lista", de) + " para " + nome("lista", v) : c === "modelo" ? v ? "marcou como modelo" : "deixou de usar como modelo" : c === "fechada" ? (v ? "recolheu " : "abriu ") + eu : c === "ativa" ? (v ? "ligou " : "desligou ") + eu
         : p === "e_" ? (v ? "pôs" : "tirou") + " a etiqueta " + (db.ler("etiqueta", a) ? nome("etiqueta", a) : (db.ler("quadro", q) || {})["tag_" + a] || FIXAS[a] || a) : p === "r_" ? v ? "pôs " + nome("pessoa", a) + " como responsável" : "tirou " + nome("pessoa", a) + " dos responsáveis" : p === "v_" ? v ? "votou" : "tirou o voto"
         : p === "c_" ? "mudou " + nome("campo", a) + " de " + valor(c, de) + " para " + valor(c, v) : c.startsWith("tag_") ? "mudou o nome da etiqueta de " + valor(c, de || FIXAS[c.slice(4)]) + " para " + valor(c, v) : c === "texto" ? "mudou " + (tipo === "cartao" ? "os detalhes" : tipo === "quadro" ? "a descrição do quadro" : eu)
@@ -349,5 +352,5 @@ function importar(db, j, eu) {
   for (const a of j.actions || []) if (a.type === "commentCard" && a.data && a.data.card && C[a.data.card.id]) { notas++; db.gravar("nota", novo(), { cartao: C[a.data.card.id], texto: t(((a.memberCreator && a.memberCreator.fullName) || "Alguém") + ": " + a.data.text), autor: eu, ordem: -new Date(a.date).getTime() }); }
   return { quadro: q, listas: Object.keys(L).length, cartoes: n, notas };
 }
-globalThis.Funcoes = { iso, deIso, somaDias, copiarCartao, copiarLista, copiarQuadro, moverTodos, ordenar, proxima, concluir, automatizar, aplicar, indicadores, csv, importar, historico, voltar, alvo, espelhar, separador, extras, ultima, agenda, instante, atrasado, temAviso, lembrar, diasNaLista, desfazer, blocos, etapasDe, criarPedido, etapasDoPedido, espera, dentroDe, juntar, fluxo, lugares, vemAntes, ligarEtapas, soltarEtapas, etapaNova, tirarEtapa, ondeEsta, cancelado, cancelarPedido, excluir, trazer };
+globalThis.Funcoes = { excluirQuadro, semQuadro, iso, deIso, somaDias, copiarCartao, copiarLista, copiarQuadro, moverTodos, ordenar, proxima, concluir, automatizar, aplicar, indicadores, csv, importar, historico, voltar, alvo, espelhar, separador, extras, ultima, agenda, instante, atrasado, temAviso, lembrar, diasNaLista, desfazer, blocos, etapasDe, criarPedido, etapasDoPedido, espera, dentroDe, juntar, fluxo, lugares, vemAntes, ligarEtapas, soltarEtapas, etapaNova, tirarEtapa, ondeEsta, cancelado, cancelarPedido, excluir, trazer };
 })();

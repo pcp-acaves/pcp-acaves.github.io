@@ -1,5 +1,5 @@
 // Abre sem internet. Ao mudar o app, troque o número do CACHE.
-const CACHE = "trilho-v16", ARQS = ["./", "index.html", "estilo.css", "programa.css", "config.js", "nucleo.js", "funcoes.js", "nuvem.js", "app.js", "manifest.webmanifest", "icone-180.png", "icone-512.png"];
+const CACHE = "trilho-v17", ARQS = ["./", "index.html", "estilo.css", "programa.css", "config.js", "nucleo.js", "funcoes.js", "nuvem.js", "app.js", "manifest.webmanifest", "icone-180.png", "icone-512.png"];
 self.addEventListener("install", e => { e.waitUntil(caches.open(CACHE).then(c => c.addAll(ARQS))); self.skipWaiting(); });
 self.addEventListener("activate", e => { e.waitUntil(caches.keys().then(k => Promise.all(k.filter(x => x.startsWith("trilho-") && x !== CACHE).map(x => caches.delete(x))))); self.clients.claim(); });
 self.addEventListener("fetch", e => {
